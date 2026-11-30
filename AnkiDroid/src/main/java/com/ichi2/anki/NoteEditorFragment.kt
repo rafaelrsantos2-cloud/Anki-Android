@@ -627,6 +627,8 @@ class NoteEditorFragment :
         Timber.d("NoteEditor() onCollectionLoaded: caller: %s", caller)
         requireAnkiActivity().registerReceiver()
         fieldsLayoutContainer = requireView().findViewById(R.id.CardEditorEditFieldsLayout)
+        // AnkiDroid Rafael: pasta de midia, para as imagens aparecerem nos campos formatados
+        rafaelPastaMidia = runCatching { "file://" + getColUnsafe.media.dir.absolutePath + "/" }.getOrNull()
         tagsButton = requireView().findViewById(R.id.CardEditorTagButton)
         cardsButton = requireView().findViewById(R.id.CardEditorCardsButton)
         cardsButton!!.setOnClickListener {
@@ -1864,11 +1866,8 @@ class NoteEditorFragment :
                 showMultimediaBottomSheet()
                 multimediaController.handleActions(i)
             }
-            // AnkiDroid Rafael: botao de edicao visual do campo
-            editLineView.binding.visualButton.apply {
-                contentDescription = "Editar visualmente: ${editLineView.name}"
-                setOnClickListener { showRafaelVisualEditor(newEditText, editLineView.name ?: "") }
-            }
+            // AnkiDroid Rafael: campo aparece ja formatado; o botao do campo alterna para o HTML
+            rafaelPrepararCampo(editLineView, newEditText)
             if (addNote) {
                 // toggle sticky button
                 toggleStickyButton.setBackgroundResource(R.drawable.ic_baseline_push_pin_24)
@@ -2008,236 +2007,342 @@ class NoteEditorFragment :
         setFieldValueFromUi(index, "")
     }
 
-    // region AnkiDroid Rafael: editor visual de campo (texto formatado, sem HTML)
+    // region AnkiDroid Rafael: campos ja formatados (sem HTML) por padrao, com botao para ver o HTML
 
-    @Suppress("DEPRECATION")
-    @android.annotation.SuppressLint("SetJavaScriptEnabled")
-    private fun showRafaelVisualEditor(
-        editText: FieldEditText,
-        nomeCampo: String,
-    ) {
-        lifecycleScope.launch {
-            val contexto = requireContext()
-            val substituirQuebras = shouldReplaceNewlines()
-            val htmlAtual = convertToHtmlNewline(editText.text.toString(), substituirQuebras)
-            val noturno = com.ichi2.themes.Themes.isNightTheme
-            val fundo = if (noturno) "#2b2b2b" else "#ffffff"
-            val corTexto = if (noturno) "#eeeeee" else "#111111"
-            val pagina = """<!doctype html><html><head><meta charset="utf-8">
+    /** barra de formatacao fixa embaixo da tela, visivel enquanto um campo formatado tem o foco */
+    private var rafaelBarra: View? = null
+
+    /** campo formatado que recebe os comandos da barra */
+    private var rafaelAlvo: android.webkit.WebView? = null
+
+    private var rafaelPastaMidia: String? = null
+
+    private fun rafaelPagina(html: String): String {
+        val noturno = com.ichi2.themes.Themes.isNightTheme
+        val corTexto = if (noturno) "#eeeeee" else "#111111"
+        return """<!doctype html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
-html,body{margin:0;padding:0;background:$fundo;color:$corTexto;font-family:sans-serif;font-size:18px;line-height:1.5}
-#e{min-height:92vh;padding:12px;outline:none;word-wrap:break-word}
+html,body{margin:0;padding:0;background:transparent;color:$corTexto;font-family:sans-serif;font-size:17px;line-height:1.45;overflow:hidden}
+#e{min-height:1.6em;padding:6px 2px 8px;outline:none;word-wrap:break-word}
 img{max-width:100%;height:auto}
 </style></head><body><div id="e" contenteditable="true"></div>
 <script>
-var e=document.getElementById('e');
-e.innerHTML=${org.json.JSONObject.quote(htmlAtual)};
-var original=e.innerHTML;
+var e=document.getElementById('e'),t=null,ultimo=null;
+function altura(){try{Rafael.altura(Math.ceil(document.documentElement.scrollHeight));}catch(x){}}
+function definir(h){e.innerHTML=h;ultimo=e.innerHTML;altura();}
+function enviar(){clearTimeout(t);t=null;if(e.innerHTML!==ultimo){ultimo=e.innerHTML;Rafael.mudou(e.innerHTML);}}
 e.addEventListener('beforeinput',function(ev){if(ev.inputType==='insertParagraph'){ev.preventDefault();document.execCommand('insertLineBreak');}});
-function cmd(c,v){e.focus();document.execCommand(c,false,v||null);}
-function resultado(){return JSON.stringify({mudou:e.innerHTML!==original,html:e.innerHTML});}
+e.addEventListener('input',function(){clearTimeout(t);t=setTimeout(enviar,250);altura();});
+e.addEventListener('focus',function(){Rafael.foco(true);});
+e.addEventListener('blur',function(){enviar();Rafael.foco(false);});
+function cmd(c,v){e.focus();document.execCommand(c,false,v||null);clearTimeout(t);t=setTimeout(enviar,250);altura();}
+definir(${org.json.JSONObject.quote(html)});
+if(window.ResizeObserver){new ResizeObserver(altura).observe(e);}
+window.addEventListener('load',altura);
 </script></body></html>"""
-            val pastaMidia =
-                try {
-                    "file://" + com.ichi2.anki.CollectionManager.withCol { media.dir.absolutePath } + "/"
-                } catch (e: Exception) {
-                    Timber.w(e, "editor visual: pasta de midia indisponivel")
-                    null
-                }
-            val webView =
-                android.webkit.WebView(contexto).apply {
-                    settings.javaScriptEnabled = true
-                    settings.allowFileAccess = true
-                    isFocusable = true
-                    isFocusableInTouchMode = true
-                    loadDataWithBaseURL(pastaMidia, pagina, "text/html", "utf-8", null)
-                }
-            val margem = (10 * resources.displayMetrics.density).toInt()
-            val barra = LinearLayout(contexto).apply { orientation = LinearLayout.HORIZONTAL }
+    }
 
-            val densidade = resources.displayMetrics.density
+    /** Monta o campo formatado (WebView editavel) por cima do campo de HTML, que continua sendo o que e salvo. */
+    @android.annotation.SuppressLint("SetJavaScriptEnabled", "JavascriptInterface")
+    private fun rafaelPrepararCampo(
+        linha: FieldEditLine,
+        editText: FieldEditText,
+    ) {
+        val contexto = requireContext()
+        val densidade = resources.displayMetrics.density
+        val minimo = (44 * densidade).toInt()
+        val substituirQuebras = shouldReplaceNewlines()
+        var sincronizando = false
+        var pronto = false
+        var visual = true
+        val webView = android.webkit.WebView(contexto)
 
-            fun rodar(comando: String) {
-                webView.evaluateJavascript(comando, null)
-            }
+        fun htmlDoCampo() = convertToHtmlNewline(editText.text.toString(), substituirQuebras)
 
-            fun botaoCompacto(
-                rotulo: String,
-                aoTocar: () -> Unit,
-            ): android.widget.Button =
-                android.widget.Button(contexto, null, android.R.attr.borderlessButtonStyle).apply {
-                    text = rotulo
-                    isAllCaps = false
-                    textSize = 14f
-                    minWidth = 0
-                    minimumWidth = 0
-                    minHeight = 0
-                    minimumHeight = 0
-                    setPadding(margem, margem / 2, margem, margem / 2)
-                    isFocusable = false
-                    setOnClickListener { aoTocar() }
-                }
-
-            // linhas recolhiveis (cores da fonte, cores do grifo, mais opcoes): so uma aberta por vez
-            val recolhiveis = mutableListOf<android.view.View>()
-
-            fun alternar(alvo: android.view.View?) {
-                for (linha in recolhiveis) {
-                    linha.visibility =
-                        if (linha === alvo && linha.visibility != android.view.View.VISIBLE) {
-                            android.view.View.VISIBLE
-                        } else {
-                            android.view.View.GONE
-                        }
-                }
-            }
-
-            // linha de quadradinhos de cor: um toque aplica a cor ao texto selecionado e recolhe a linha
-            fun linhaDeCores(
-                comando: String,
-                cores: List<String>,
-                valorSemCor: String?,
-            ): android.view.View {
-                val linha =
-                    LinearLayout(contexto).apply {
-                        orientation = LinearLayout.HORIZONTAL
-                        gravity = android.view.Gravity.CENTER_VERTICAL
-                        setPadding(margem, margem / 3, margem, margem / 3)
-                    }
-                val lado = (26 * densidade).toInt()
-                for (cor in cores) {
-                    linha.addView(
-                        android.view.View(contexto).apply {
-                            background =
-                                android.graphics.drawable.GradientDrawable().apply {
-                                    setColor(android.graphics.Color.parseColor(cor))
-                                    setStroke(densidade.toInt().coerceAtLeast(1), 0xFF888888.toInt())
-                                    cornerRadius = 4 * densidade
-                                }
-                            contentDescription = cor
-                            setOnClickListener {
-                                rodar("cmd('$comando','$cor')")
-                                alternar(null)
+        fun recarregar() {
+            if (pronto) webView.evaluateJavascript("definir(" + org.json.JSONObject.quote(htmlDoCampo()) + ")", null)
+        }
+        webView.apply {
+            id = View.generateViewId()
+            setBackgroundColor(android.graphics.Color.TRANSPARENT)
+            settings.javaScriptEnabled = true
+            settings.allowFileAccess = true
+            isVerticalScrollBarEnabled = false
+            isFocusable = true
+            isFocusableInTouchMode = true
+            addJavascriptInterface(
+                object {
+                    @android.webkit.JavascriptInterface
+                    fun mudou(html: String) {
+                        webView.post {
+                            sincronizando = true
+                            try {
+                                editText.setContent(html, substituirQuebras)
+                            } finally {
+                                sincronizando = false
                             }
-                        },
-                        LinearLayout.LayoutParams(lado, lado).apply { marginEnd = margem / 2 },
-                    )
-                }
-                if (valorSemCor != null) {
-                    linha.addView(
-                        botaoCompacto("Sem") {
-                            rodar("cmd('$comando','$valorSemCor')")
-                            alternar(null)
-                        },
-                    )
-                }
-                return android.widget.HorizontalScrollView(contexto).apply {
-                    addView(linha)
-                    visibility = android.view.View.GONE
-                }
-            }
-            val linhaFonte =
-                linhaDeCores(
-                    "foreColor",
-                    listOf("#e53935", "#fb8c00", "#fdd835", "#43a047", "#1e88e5", "#8e24aa", "#d81b60", "#757575", "#000000", "#ffffff"),
-                    null,
-                )
-            val linhaGrifo =
-                linhaDeCores(
-                    "hiliteColor",
-                    listOf("#ffe066", "#b9f6ca", "#b3e5fc", "#f8bbd0", "#ffcc80", "#e1bee7", "#e0e0e0", "#ff8a80"),
-                    "transparent",
-                )
-            val linhaMais =
-                android.widget.HorizontalScrollView(contexto).apply {
-                    addView(
-                        LinearLayout(contexto).apply {
-                            orientation = LinearLayout.HORIZONTAL
-                            addView(botaoCompacto("Lista") { rodar("cmd('insertUnorderedList')") })
-                            addView(botaoCompacto("Lista 1-2-3") { rodar("cmd('insertOrderedList')") })
-                            addView(botaoCompacto("Limpar formato") { rodar("cmd('removeFormat')") })
-                        },
-                    )
-                    visibility = android.view.View.GONE
-                }
-            recolhiveis.addAll(listOf(linhaFonte, linhaGrifo, linhaMais))
-
-            // barra principal: uma linha so, com letras no lugar das palavras
-            barra.addView(
-                botaoCompacto("N") { rodar("cmd('bold')") }.apply { setTypeface(typeface, android.graphics.Typeface.BOLD) },
-            )
-            barra.addView(
-                botaoCompacto("I") { rodar("cmd('italic')") }.apply { setTypeface(typeface, android.graphics.Typeface.ITALIC) },
-            )
-            barra.addView(
-                botaoCompacto("S") { rodar("cmd('underline')") }.apply {
-                    paintFlags = paintFlags or android.graphics.Paint.UNDERLINE_TEXT_FLAG
-                },
-            )
-            barra.addView(
-                botaoCompacto("T") { rodar("cmd('strikeThrough')") }.apply {
-                    paintFlags = paintFlags or android.graphics.Paint.STRIKE_THRU_TEXT_FLAG
-                },
-            )
-            barra.addView(botaoCompacto("Fonte") { alternar(linhaFonte) })
-            barra.addView(botaoCompacto("Grifo") { alternar(linhaGrifo) })
-            barra.addView(botaoCompacto("Desfazer") { rodar("cmd('undo')") })
-            barra.addView(botaoCompacto("Mais") { alternar(linhaMais) })
-            val larguraTotal =
-                LinearLayout.LayoutParams(
-                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
-                )
-            val container =
-                LinearLayout(contexto).apply {
-                    orientation = LinearLayout.VERTICAL
-                    addView(android.widget.HorizontalScrollView(contexto).apply { addView(barra) }, larguraTotal)
-                    addView(linhaFonte, LinearLayout.LayoutParams(larguraTotal))
-                    addView(linhaGrifo, LinearLayout.LayoutParams(larguraTotal))
-                    addView(linhaMais, LinearLayout.LayoutParams(larguraTotal))
-                    addView(webView, LinearLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-                }
-            val dialog =
-                AlertDialog
-                    .Builder(contexto)
-                    .setTitle(nomeCampo)
-                    .setView(container)
-                    .setPositiveButton("Salvar", null)
-                    .setNegativeButton("Cancelar", null)
-                    .create()
-            dialog.setOnShowListener {
-                dialog.window?.apply {
-                    // sem isto o teclado nao abre para um WebView dentro de um dialogo
-                    clearFlags(
-                        android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                            android.view.WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM,
-                    )
-                    setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-                    setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
-                }
-                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                    webView.evaluateJavascript("resultado()") { bruto ->
-                        try {
-                            val json = org.json.JSONObject(org.json.JSONTokener(bruto).nextValue() as String)
-                            // so grava se algo mudou, para nao reescrever o HTML do campo a toa
-                            if (json.getBoolean("mudou")) {
-                                editText.setContent(json.getString("html"), substituirQuebras)
-                            }
-                            dialog.dismiss()
-                        } catch (e: Exception) {
-                            Timber.w(e, "editor visual: falha ao ler o texto")
-                            android.widget.Toast
-                                .makeText(contexto, "N\u00e3o foi poss\u00edvel ler o texto editado", android.widget.Toast.LENGTH_LONG)
-                                .show()
                         }
                     }
+
+                    @android.webkit.JavascriptInterface
+                    fun altura(px: Int) {
+                        webView.post {
+                            val h = maxOf(minimo, (px * densidade).toInt())
+                            if (webView.layoutParams.height != h) {
+                                webView.layoutParams.height = h
+                                webView.requestLayout()
+                            }
+                        }
+                    }
+
+                    @android.webkit.JavascriptInterface
+                    fun foco(tem: Boolean) {
+                        webView.post { rafaelFocoNoCampo(webView, tem) }
+                    }
+                },
+                "Rafael",
+            )
+            webViewClient =
+                object : android.webkit.WebViewClient() {
+                    override fun onPageFinished(
+                        view: android.webkit.WebView,
+                        url: String?,
+                    ) {
+                        pronto = true
+                        recarregar() // o campo pode ter mudado enquanto a pagina carregava
+                    }
                 }
+        }
+        webView.loadDataWithBaseURL(rafaelPastaMidia, rafaelPagina(htmlDoCampo()), "text/html", "utf-8", null)
+        // fica no lugar do campo de HTML (abaixo do nome do campo e dos botoes)
+        linha.binding.constraintLayout.addView(
+            webView,
+            androidx.constraintlayout.widget.ConstraintLayout.LayoutParams(0, minimo).apply {
+                topToBottom = R.id.multimedia_barrier
+                startToStart = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID
+                endToEnd = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID
+            },
+        )
+        // mudancas feitas por fora (anexo, campo fixo, troca de nota) aparecem no campo formatado
+        editText.addTextChangedListener(
+            object : android.text.TextWatcher {
+                override fun beforeTextChanged(
+                    s: CharSequence?,
+                    start: Int,
+                    count: Int,
+                    after: Int,
+                ) = Unit
+
+                override fun onTextChanged(
+                    s: CharSequence?,
+                    start: Int,
+                    before: Int,
+                    count: Int,
+                ) = Unit
+
+                override fun afterTextChanged(s: android.text.Editable?) {
+                    if (!sincronizando && visual) recarregar()
+                }
+            },
+        )
+        val botao = linha.binding.visualButton
+
+        fun aplicarModo() {
+            webView.isVisible = visual
+            editText.isVisible = !visual
+            botao.setBackgroundResource(if (visual) R.drawable.ic_rafael_html else R.drawable.ic_rafael_visual_edit)
+            botao.contentDescription = (if (visual) "Ver o HTML: " else "Ver formatado: ") + (linha.name ?: "")
+        }
+        aplicarModo()
+        botao.setOnClickListener {
+            if (visual) {
+                // grava o que ainda esta pendente no campo formatado antes de mostrar o HTML
+                webView.evaluateJavascript("enviar()") {
+                    visual = false
+                    aplicarModo()
+                    editText.requestFocus()
+                }
+            } else {
+                visual = true
+                recarregar()
+                aplicarModo()
             }
-            dialog.show()
         }
     }
 
+    private fun rafaelFocoNoCampo(
+        webView: android.webkit.WebView,
+        tem: Boolean,
+    ) {
+        if (tem) {
+            rafaelAlvo = webView
+            rafaelMostrarBarra(true)
+        } else {
+            webView.postDelayed({
+                if (rafaelAlvo === webView && !webView.hasFocus()) {
+                    rafaelAlvo = null
+                    rafaelMostrarBarra(false)
+                }
+            }, 300)
+        }
+    }
+
+    private fun rafaelMostrarBarra(mostrar: Boolean) {
+        val raiz = view as? androidx.coordinatorlayout.widget.CoordinatorLayout ?: return
+        val rolagem = raiz.findViewById<View>(R.id.note_editor_layout)
+        val barra = rafaelBarra ?: rafaelCriarBarra(raiz).also { rafaelBarra = it }
+        barra.isVisible = mostrar
+        if (mostrar) {
+            barra.post { rolagem?.setPadding(rolagem.paddingLeft, rolagem.paddingTop, rolagem.paddingRight, barra.height) }
+        } else {
+            rolagem?.setPadding(rolagem.paddingLeft, rolagem.paddingTop, rolagem.paddingRight, 0)
+        }
+    }
+    private fun rafaelCriarBarra(raiz: androidx.coordinatorlayout.widget.CoordinatorLayout): View {
+        val contexto = requireContext()
+        val densidade = resources.displayMetrics.density
+        val margem = (10 * densidade).toInt()
+
+        fun rodar(comando: String) {
+            rafaelAlvo?.evaluateJavascript(comando, null)
+        }
+
+        fun botaoCompacto(
+            rotulo: String,
+            aoTocar: () -> Unit,
+        ): android.widget.Button =
+            android.widget.Button(contexto, null, android.R.attr.borderlessButtonStyle).apply {
+                text = rotulo
+                isAllCaps = false
+                textSize = 14f
+                minWidth = 0
+                minimumWidth = 0
+                minHeight = 0
+                minimumHeight = 0
+                setPadding(margem, margem / 2, margem, margem / 2)
+                isFocusable = false
+                setOnClickListener { aoTocar() }
+            }
+
+        // linhas recolhiveis (cores da fonte, cores do grifo, mais opcoes): so uma aberta por vez
+        val recolhiveis = mutableListOf<View>()
+
+        fun alternar(alvo: View?) {
+            for (linha in recolhiveis) {
+                linha.visibility = if (linha === alvo && linha.visibility != View.VISIBLE) View.VISIBLE else View.GONE
+            }
+        }
+
+        fun linhaDeCores(
+            comando: String,
+            cores: List<String>,
+            valorSemCor: String?,
+        ): View {
+            val linha =
+                LinearLayout(contexto).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = android.view.Gravity.CENTER_VERTICAL
+                    setPadding(margem, margem / 3, margem, margem / 3)
+                }
+            val lado = (26 * densidade).toInt()
+            for (cor in cores) {
+                linha.addView(
+                    View(contexto).apply {
+                        background =
+                            android.graphics.drawable.GradientDrawable().apply {
+                                setColor(android.graphics.Color.parseColor(cor))
+                                setStroke(densidade.toInt().coerceAtLeast(1), 0xFF888888.toInt())
+                                cornerRadius = 4 * densidade
+                            }
+                        contentDescription = cor
+                        setOnClickListener {
+                            rodar("cmd('$comando','$cor')")
+                            alternar(null)
+                        }
+                    },
+                    LinearLayout.LayoutParams(lado, lado).apply { marginEnd = margem / 2 },
+                )
+            }
+            if (valorSemCor != null) {
+                linha.addView(
+                    botaoCompacto("Sem") {
+                        rodar("cmd('$comando','$valorSemCor')")
+                        alternar(null)
+                    },
+                )
+            }
+            return android.widget.HorizontalScrollView(contexto).apply {
+                addView(linha)
+                visibility = View.GONE
+            }
+        }
+        val linhaFonte =
+            linhaDeCores(
+                "foreColor",
+                listOf("#e53935", "#fb8c00", "#fdd835", "#43a047", "#1e88e5", "#8e24aa", "#d81b60", "#757575", "#000000", "#ffffff"),
+                null,
+            )
+        val linhaGrifo =
+            linhaDeCores(
+                "hiliteColor",
+                listOf("#ffe066", "#b9f6ca", "#b3e5fc", "#f8bbd0", "#ffcc80", "#e1bee7", "#e0e0e0", "#ff8a80"),
+                "transparent",
+            )
+        val linhaMais =
+            android.widget.HorizontalScrollView(contexto).apply {
+                addView(
+                    LinearLayout(contexto).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        addView(botaoCompacto("Lista") { rodar("cmd('insertUnorderedList')") })
+                        addView(botaoCompacto("Lista 1-2-3") { rodar("cmd('insertOrderedList')") })
+                        addView(botaoCompacto("Limpar formato") { rodar("cmd('removeFormat')") })
+                    },
+                )
+                visibility = View.GONE
+            }
+        recolhiveis.addAll(listOf(linhaFonte, linhaGrifo, linhaMais))
+        val barra = LinearLayout(contexto).apply { orientation = LinearLayout.HORIZONTAL }
+        barra.addView(botaoCompacto("N") { rodar("cmd('bold')") }.apply { setTypeface(typeface, android.graphics.Typeface.BOLD) })
+        barra.addView(botaoCompacto("I") { rodar("cmd('italic')") }.apply { setTypeface(typeface, android.graphics.Typeface.ITALIC) })
+        barra.addView(
+            botaoCompacto("S") { rodar("cmd('underline')") }.apply { paintFlags = paintFlags or android.graphics.Paint.UNDERLINE_TEXT_FLAG },
+        )
+        barra.addView(
+            botaoCompacto("T") { rodar("cmd('strikeThrough')") }.apply { paintFlags = paintFlags or android.graphics.Paint.STRIKE_THRU_TEXT_FLAG },
+        )
+        barra.addView(botaoCompacto("Fonte") { alternar(linhaFonte) })
+        barra.addView(botaoCompacto("Grifo") { alternar(linhaGrifo) })
+        barra.addView(botaoCompacto("Desfazer") { rodar("cmd('undo')") })
+        barra.addView(botaoCompacto("Mais") { alternar(linhaMais) })
+        val larguraTotal =
+            LinearLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+            )
+        val fundo =
+            android.util.TypedValue().let { tv ->
+                if (contexto.theme.resolveAttribute(android.R.attr.colorBackground, tv, true)) tv.data else android.graphics.Color.DKGRAY
+            }
+        val container =
+            LinearLayout(contexto).apply {
+                orientation = LinearLayout.VERTICAL
+                setBackgroundColor(fundo)
+                elevation = 8 * densidade
+                visibility = View.GONE
+                addView(linhaFonte, LinearLayout.LayoutParams(larguraTotal))
+                addView(linhaGrifo, LinearLayout.LayoutParams(larguraTotal))
+                addView(linhaMais, LinearLayout.LayoutParams(larguraTotal))
+                addView(android.widget.HorizontalScrollView(contexto).apply { addView(barra) }, LinearLayout.LayoutParams(larguraTotal))
+            }
+        raiz.addView(
+            container,
+            androidx.coordinatorlayout.widget.CoordinatorLayout
+                .LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT)
+                .apply { gravity = android.view.Gravity.BOTTOM },
+        )
+        return container
+    }
     // endregion
 
     private fun initFieldEditText(
