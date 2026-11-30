@@ -2194,19 +2194,24 @@ window.addEventListener('load',altura);
         }
     }
 
+    private var rafaelRecuoOriginal: Int? = null
+
     private fun rafaelMostrarBarra(mostrar: Boolean) {
         val raiz = view as? androidx.coordinatorlayout.widget.CoordinatorLayout ?: return
-        val rolagem = raiz.findViewById<View>(R.id.note_editor_layout)
         val barra = rafaelBarra ?: rafaelCriarBarra(raiz).also { rafaelBarra = it }
         barra.isVisible = mostrar
         if (mostrar) {
-            // abre espaco a esquerda so do tamanho da coluna de botoes
+            // encolhe a area dos campos para a esquerda ficar livre para a coluna de botoes
             barra.post {
+                val campos = fieldsLayoutContainer ?: return@post
+                val original = rafaelRecuoOriginal ?: campos.paddingLeft.also { rafaelRecuoOriginal = it }
                 val coluna = (barra as? android.view.ViewGroup)?.getChildAt(0)?.width ?: barra.width
-                rolagem?.setPadding(coluna, rolagem.paddingTop, rolagem.paddingRight, 0)
+                campos.setPadding(coluna + original + (4 * resources.displayMetrics.density).toInt(), campos.paddingTop, campos.paddingRight, campos.paddingBottom)
             }
         } else {
-            rolagem?.setPadding(0, rolagem.paddingTop, rolagem.paddingRight, 0)
+            fieldsLayoutContainer?.let { campos ->
+                rafaelRecuoOriginal?.let { campos.setPadding(it, campos.paddingTop, campos.paddingRight, campos.paddingBottom) }
+            }
         }
     }
 
@@ -2226,12 +2231,12 @@ window.addEventListener('load',altura);
             android.widget.Button(contexto, null, android.R.attr.borderlessButtonStyle).apply {
                 text = rotulo
                 isAllCaps = false
-                textSize = 14f
+                textSize = 13f
                 minWidth = 0
                 minimumWidth = 0
                 minHeight = 0
                 minimumHeight = 0
-                setPadding(margem, margem / 2, margem, margem / 2)
+                setPadding(margem / 3, margem / 2, margem / 3, margem / 2)
                 isFocusable = false
                 setOnClickListener { aoTocar() }
             }
