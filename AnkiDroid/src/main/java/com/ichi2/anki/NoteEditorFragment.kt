@@ -2200,9 +2200,13 @@ window.addEventListener('load',altura);
         val barra = rafaelBarra ?: rafaelCriarBarra(raiz).also { rafaelBarra = it }
         barra.isVisible = mostrar
         if (mostrar) {
-            barra.post { rolagem?.setPadding(rolagem.paddingLeft, rolagem.paddingTop, rolagem.paddingRight, barra.height) }
+            // abre espaco a esquerda so do tamanho da coluna de botoes
+            barra.post {
+                val coluna = (barra as? android.view.ViewGroup)?.getChildAt(0)?.width ?: barra.width
+                rolagem?.setPadding(coluna, rolagem.paddingTop, rolagem.paddingRight, 0)
+            }
         } else {
-            rolagem?.setPadding(rolagem.paddingLeft, rolagem.paddingTop, rolagem.paddingRight, 0)
+            rolagem?.setPadding(0, rolagem.paddingTop, rolagem.paddingRight, 0)
         }
     }
 
@@ -2248,13 +2252,15 @@ window.addEventListener('load',altura);
         ): View {
             val linha =
                 LinearLayout(contexto).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = android.view.Gravity.CENTER_VERTICAL
-                    setPadding(margem, margem / 3, margem, margem / 3)
+                    orientation = LinearLayout.VERTICAL
+                    gravity = android.view.Gravity.CENTER_HORIZONTAL
+                    setPadding(margem / 2, margem / 3, margem / 2, margem / 3)
                 }
-            val lado = (26 * densidade).toInt()
+            val grade = android.widget.GridLayout(contexto).apply { columnCount = 3 }
+            linha.addView(grade)
+            val lado = (28 * densidade).toInt()
             for (cor in cores) {
-                linha.addView(
+                grade.addView(
                     View(contexto).apply {
                         background =
                             android.graphics.drawable.GradientDrawable().apply {
@@ -2268,7 +2274,11 @@ window.addEventListener('load',altura);
                             alternar(null)
                         }
                     },
-                    LinearLayout.LayoutParams(lado, lado).apply { marginEnd = margem / 2 },
+                    android.widget.GridLayout.LayoutParams().apply {
+                        width = lado
+                        height = lado
+                        setMargins(margem / 4, margem / 4, margem / 4, margem / 4)
+                    },
                 )
             }
             // qualquer cor, pelo seletor de cores do app (a selecao do texto fica guardada enquanto ele esta aberto)
@@ -2291,7 +2301,7 @@ window.addEventListener('load',altura);
                     },
                 )
             }
-            return android.widget.HorizontalScrollView(contexto).apply {
+            return android.widget.ScrollView(contexto).apply {
                 addView(linha)
                 visibility = View.GONE
             }
@@ -2340,10 +2350,10 @@ window.addEventListener('load',altura);
                 "transparent",
             )
         val linhaMais =
-            android.widget.HorizontalScrollView(contexto).apply {
+            android.widget.ScrollView(contexto).apply {
                 addView(
                     LinearLayout(contexto).apply {
-                        orientation = LinearLayout.HORIZONTAL
+                        orientation = LinearLayout.VERTICAL
                         addView(botaoCompacto("Lista") { rodar("cmd('insertUnorderedList')") })
                         addView(botaoCompacto("Lista 1-2-3") { rodar("cmd('insertOrderedList')") })
                         addView(botaoCompacto("Limpar formato") { rodar("cmd('removeFormat')") })
@@ -2352,10 +2362,10 @@ window.addEventListener('load',altura);
                 visibility = View.GONE
             }
         val linhaTamanho =
-            android.widget.HorizontalScrollView(contexto).apply {
+            android.widget.ScrollView(contexto).apply {
                 addView(
                     LinearLayout(contexto).apply {
-                        orientation = LinearLayout.HORIZONTAL
+                        orientation = LinearLayout.VERTICAL
                         for ((rotulo, tam, sp) in listOf(
                             Triple("Pequena", "0.8em", 12f),
                             Triple("Normal", "", 14f),
@@ -2374,7 +2384,7 @@ window.addEventListener('load',altura);
                 visibility = View.GONE
             }
         recolhiveis.addAll(listOf(linhaFonte, linhaGrifo, linhaTamanho, linhaMais))
-        val barra = LinearLayout(contexto).apply { orientation = LinearLayout.HORIZONTAL }
+        val barra = LinearLayout(contexto).apply { orientation = LinearLayout.VERTICAL }
         barra.addView(botaoCompacto("N") { rodar("cmd('bold')") }.apply { setTypeface(typeface, android.graphics.Typeface.BOLD) })
         barra.addView(botaoCompacto("I") { rodar("cmd('italic')") }.apply { setTypeface(typeface, android.graphics.Typeface.ITALIC) })
         barra.addView(
@@ -2390,35 +2400,30 @@ window.addEventListener('load',altura);
         )
         barra.addView(botaoCompacto("Cor") { alternar(linhaFonte) }.apply { setTextColor(0xFFE53935.toInt()) })
         barra.addView(botaoCompacto("Grifo") { alternar(linhaGrifo) }.apply { setBackgroundColor(0x66FFE066) })
-        barra.addView(botaoCompacto("Tamanho") { alternar(linhaTamanho) })
-        barra.addView(botaoCompacto("Desfazer") { rodar("cmd('undo')") })
+        barra.addView(botaoCompacto("Tam.") { alternar(linhaTamanho) })
+        barra.addView(botaoCompacto("\u21B6") { rodar("cmd('undo')") }.apply { contentDescription = "Desfazer" })
         barra.addView(botaoCompacto("Mais") { alternar(linhaMais) })
-        val larguraTotal =
-            LinearLayout.LayoutParams(
-                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
-            )
         val fundo =
             android.util.TypedValue().let { tv ->
                 if (contexto.theme.resolveAttribute(android.R.attr.colorBackground, tv, true)) tv.data else android.graphics.Color.DKGRAY
             }
+        val envolver = android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+        // barra em coluna na lateral esquerda; o painel aberto (cores, tamanho, mais) aparece ao lado dela
         val container =
             LinearLayout(contexto).apply {
-                orientation = LinearLayout.VERTICAL
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
                 setBackgroundColor(fundo)
                 elevation = 8 * densidade
                 visibility = View.GONE
-                addView(linhaFonte, LinearLayout.LayoutParams(larguraTotal))
-                addView(linhaGrifo, LinearLayout.LayoutParams(larguraTotal))
-                addView(linhaTamanho, LinearLayout.LayoutParams(larguraTotal))
-                addView(linhaMais, LinearLayout.LayoutParams(larguraTotal))
-                addView(android.widget.HorizontalScrollView(contexto).apply { addView(barra) }, LinearLayout.LayoutParams(larguraTotal))
+                addView(android.widget.ScrollView(contexto).apply { addView(barra) }, LinearLayout.LayoutParams(envolver, envolver))
+                for (painel in recolhiveis) addView(painel, LinearLayout.LayoutParams(envolver, envolver))
             }
         raiz.addView(
             container,
             androidx.coordinatorlayout.widget.CoordinatorLayout
-                .LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT)
-                .apply { gravity = android.view.Gravity.BOTTOM },
+                .LayoutParams(envolver, envolver)
+                .apply { gravity = android.view.Gravity.START or android.view.Gravity.CENTER_VERTICAL },
         )
         return container
     }
