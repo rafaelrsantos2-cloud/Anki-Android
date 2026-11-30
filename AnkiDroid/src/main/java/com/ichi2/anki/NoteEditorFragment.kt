@@ -156,6 +156,7 @@ import com.ichi2.anki.snackbar.SnackbarBuilder
 import com.ichi2.anki.snackbar.showSnackbar
 import com.ichi2.anki.ui.internationalization.sentenceCase
 import com.ichi2.anki.ui.setupNoteTypeSpinner
+import com.ichi2.anki.ui.windows.reviewer.whiteboard.showColorPickerDialog
 import com.ichi2.anki.utils.RunOnlyOnce
 import com.ichi2.anki.utils.bottomCornerSideClearance
 import com.ichi2.anki.utils.doOnApplyWindowInsets
@@ -2036,7 +2037,12 @@ e.addEventListener('beforeinput',function(ev){if(ev.inputType==='insertParagraph
 e.addEventListener('input',function(){clearTimeout(t);t=setTimeout(enviar,250);altura();});
 e.addEventListener('focus',function(){Rafael.foco(true);});
 e.addEventListener('blur',function(){enviar();Rafael.foco(false);});
-function cmd(c,v){e.focus();document.execCommand(c,false,v||null);clearTimeout(t);t=setTimeout(enviar,250);altura();}
+var R=null;
+function guardar(){var s=getSelection();if(s.rangeCount&&e.contains(s.anchorNode))R=s.getRangeAt(0).cloneRange();}
+function restaurar(){e.focus();if(R){var s=getSelection();s.removeAllRanges();s.addRange(R);R=null;}}
+function agendar(){clearTimeout(t);t=setTimeout(enviar,250);altura();}
+function cmd(c,v){restaurar();document.execCommand(c,false,v||null);agendar();}
+function tamanho(x){restaurar();document.execCommand('styleWithCSS',false,false);document.execCommand('fontSize',false,'7');e.querySelectorAll('font[size="7"]').forEach(function(f){var s=document.createElement('span');if(x)s.style.fontSize=x;s.innerHTML=f.innerHTML;f.parentNode.replaceChild(s,f);});agendar();}
 definir(${org.json.JSONObject.quote(html)});
 if(window.ResizeObserver){new ResizeObserver(altura).observe(e);}
 window.addEventListener('load',altura);
@@ -2199,6 +2205,7 @@ window.addEventListener('load',altura);
             rolagem?.setPadding(rolagem.paddingLeft, rolagem.paddingTop, rolagem.paddingRight, 0)
         }
     }
+
     private fun rafaelCriarBarra(raiz: androidx.coordinatorlayout.widget.CoordinatorLayout): View {
         val contexto = requireContext()
         val densidade = resources.displayMetrics.density
@@ -2264,6 +2271,18 @@ window.addEventListener('load',altura);
                     LinearLayout.LayoutParams(lado, lado).apply { marginEnd = margem / 2 },
                 )
             }
+            // qualquer cor, pelo seletor de cores do app (a selecao do texto fica guardada enquanto ele esta aberto)
+            linha.addView(
+                botaoCompacto("\uD83C\uDFA8 Outra") {
+                    val alvo = rafaelAlvo ?: return@botaoCompacto
+                    alvo.evaluateJavascript("guardar()", null)
+                    alternar(null)
+                    contexto.showColorPickerDialog(android.graphics.Color.YELLOW) { c ->
+                        val hex = String.format("#%06X", 0xFFFFFF and c)
+                        alvo.evaluateJavascript("cmd('$comando','$hex')", null)
+                    }
+                },
+            )
             if (valorSemCor != null) {
                 linha.addView(
                     botaoCompacto("Sem") {
@@ -2280,13 +2299,44 @@ window.addEventListener('load',altura);
         val linhaFonte =
             linhaDeCores(
                 "foreColor",
-                listOf("#e53935", "#fb8c00", "#fdd835", "#43a047", "#1e88e5", "#8e24aa", "#d81b60", "#757575", "#000000", "#ffffff"),
+                listOf(
+                    "#e53935",
+                    "#b71c1c",
+                    "#fb8c00",
+                    "#fdd835",
+                    "#43a047",
+                    "#1b5e20",
+                    "#00897b",
+                    "#1e88e5",
+                    "#0d47a1",
+                    "#8e24aa",
+                    "#d81b60",
+                    "#795548",
+                    "#757575",
+                    "#000000",
+                    "#ffffff",
+                ),
                 null,
             )
         val linhaGrifo =
             linhaDeCores(
                 "hiliteColor",
-                listOf("#ffe066", "#b9f6ca", "#b3e5fc", "#f8bbd0", "#ffcc80", "#e1bee7", "#e0e0e0", "#ff8a80"),
+                listOf(
+                    "#ffe066",
+                    "#ffff00",
+                    "#b9f6ca",
+                    "#69f0ae",
+                    "#b3e5fc",
+                    "#40c4ff",
+                    "#f8bbd0",
+                    "#ff80ab",
+                    "#ffcc80",
+                    "#ffab40",
+                    "#e1bee7",
+                    "#ea80fc",
+                    "#e0e0e0",
+                    "#ff8a80",
+                ),
                 "transparent",
             )
         val linhaMais =
@@ -2301,18 +2351,46 @@ window.addEventListener('load',altura);
                 )
                 visibility = View.GONE
             }
-        recolhiveis.addAll(listOf(linhaFonte, linhaGrifo, linhaMais))
+        val linhaTamanho =
+            android.widget.HorizontalScrollView(contexto).apply {
+                addView(
+                    LinearLayout(contexto).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        for ((rotulo, tam, sp) in listOf(
+                            Triple("Pequena", "0.8em", 12f),
+                            Triple("Normal", "", 14f),
+                            Triple("Grande", "1.25em", 17f),
+                            Triple("Muito grande", "1.5em", 20f),
+                        )) {
+                            addView(
+                                botaoCompacto(rotulo) {
+                                    rodar("tamanho('$tam')")
+                                    alternar(null)
+                                }.apply { textSize = sp },
+                            )
+                        }
+                    },
+                )
+                visibility = View.GONE
+            }
+        recolhiveis.addAll(listOf(linhaFonte, linhaGrifo, linhaTamanho, linhaMais))
         val barra = LinearLayout(contexto).apply { orientation = LinearLayout.HORIZONTAL }
         barra.addView(botaoCompacto("N") { rodar("cmd('bold')") }.apply { setTypeface(typeface, android.graphics.Typeface.BOLD) })
         barra.addView(botaoCompacto("I") { rodar("cmd('italic')") }.apply { setTypeface(typeface, android.graphics.Typeface.ITALIC) })
         barra.addView(
-            botaoCompacto("S") { rodar("cmd('underline')") }.apply { paintFlags = paintFlags or android.graphics.Paint.UNDERLINE_TEXT_FLAG },
+            botaoCompacto(
+                "S",
+            ) { rodar("cmd('underline')") }.apply { paintFlags = paintFlags or android.graphics.Paint.UNDERLINE_TEXT_FLAG },
         )
         barra.addView(
-            botaoCompacto("T") { rodar("cmd('strikeThrough')") }.apply { paintFlags = paintFlags or android.graphics.Paint.STRIKE_THRU_TEXT_FLAG },
+            botaoCompacto("T") { rodar("cmd('strikeThrough')") }.apply {
+                paintFlags =
+                    paintFlags or android.graphics.Paint.STRIKE_THRU_TEXT_FLAG
+            },
         )
-        barra.addView(botaoCompacto("Fonte") { alternar(linhaFonte) })
-        barra.addView(botaoCompacto("Grifo") { alternar(linhaGrifo) })
+        barra.addView(botaoCompacto("Cor") { alternar(linhaFonte) }.apply { setTextColor(0xFFE53935.toInt()) })
+        barra.addView(botaoCompacto("Grifo") { alternar(linhaGrifo) }.apply { setBackgroundColor(0x66FFE066) })
+        barra.addView(botaoCompacto("Tamanho") { alternar(linhaTamanho) })
         barra.addView(botaoCompacto("Desfazer") { rodar("cmd('undo')") })
         barra.addView(botaoCompacto("Mais") { alternar(linhaMais) })
         val larguraTotal =
@@ -2332,6 +2410,7 @@ window.addEventListener('load',altura);
                 visibility = View.GONE
                 addView(linhaFonte, LinearLayout.LayoutParams(larguraTotal))
                 addView(linhaGrifo, LinearLayout.LayoutParams(larguraTotal))
+                addView(linhaTamanho, LinearLayout.LayoutParams(larguraTotal))
                 addView(linhaMais, LinearLayout.LayoutParams(larguraTotal))
                 addView(android.widget.HorizontalScrollView(contexto).apply { addView(barra) }, LinearLayout.LayoutParams(larguraTotal))
             }
