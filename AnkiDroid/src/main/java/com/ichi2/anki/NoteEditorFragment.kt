@@ -2412,6 +2412,21 @@ window.addEventListener('load',altura);
             android.util.TypedValue().let { tv ->
                 if (contexto.theme.resolveAttribute(android.R.attr.colorBackground, tv, true)) tv.data else android.graphics.Color.DKGRAY
             }
+        // alca no topo da coluna para arrastar a barra para cima e para baixo
+        val alca =
+            android.widget.TextView(contexto).apply {
+                text = "\u2261"
+                gravity = android.view.Gravity.CENTER
+                textSize = 20f
+                setPadding(0, margem / 3, 0, margem / 3)
+                setBackgroundColor(0x33888888)
+                contentDescription = "Mover a barra"
+            }
+        barra.addView(
+            alca,
+            0,
+            LinearLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT),
+        )
         val envolver = android.view.ViewGroup.LayoutParams.WRAP_CONTENT
         // barra em coluna na lateral esquerda; o painel aberto (cores, tamanho, mais) aparece ao lado dela
         val container =
@@ -2428,8 +2443,43 @@ window.addEventListener('load',altura);
             container,
             androidx.coordinatorlayout.widget.CoordinatorLayout
                 .LayoutParams(envolver, envolver)
-                .apply { gravity = android.view.Gravity.START or android.view.Gravity.CENTER_VERTICAL },
+                .apply { gravity = android.view.Gravity.START or android.view.Gravity.TOP },
         )
+        // posicao da barra, igual a barra de respostas: 0 = encostada em cima, 1 = embaixo; fica gravada
+        val prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(contexto)
+        var arrastando = false
+
+        fun espacoLivre(): Int = (raiz.height - container.height).coerceAtLeast(0)
+
+        fun aplicarPosicao() {
+            if (arrastando) return
+            val fracao = prefs.getFloat("rafaelBarraEditorPosicao", 0.5f).coerceIn(0f, 1f)
+            container.translationY = espacoLivre() * fracao
+        }
+        container.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> container.post { aplicarPosicao() } }
+        raiz.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> container.post { aplicarPosicao() } }
+        var toqueInicialY = 0f
+        var posicaoInicial = 0f
+        alca.setOnTouchListener { _, evento ->
+            when (evento.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    arrastando = true
+                    toqueInicialY = evento.rawY
+                    posicaoInicial = container.translationY
+                }
+                android.view.MotionEvent.ACTION_MOVE -> {
+                    container.translationY = (posicaoInicial + evento.rawY - toqueInicialY).coerceIn(0f, espacoLivre().toFloat())
+                }
+                android.view.MotionEvent.ACTION_UP,
+                android.view.MotionEvent.ACTION_CANCEL,
+                -> {
+                    val livre = espacoLivre()
+                    if (livre > 0) prefs.edit().putFloat("rafaelBarraEditorPosicao", container.translationY / livre).apply()
+                    arrastando = false
+                }
+            }
+            true
+        }
         return container
     }
     // endregion
