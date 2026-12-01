@@ -2445,7 +2445,7 @@ window.addEventListener('load',altura);
                 .LayoutParams(envolver, envolver)
                 .apply { gravity = android.view.Gravity.START or android.view.Gravity.TOP },
         )
-        // posicao da barra, igual a barra de respostas: 0 = encostada em cima, 1 = embaixo; fica gravada
+        // posicao da barra, igual a barra de respostas: 0 = encostada em cima (padrao), 1 = embaixo; fica gravada
         val prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(contexto)
         var arrastando = false
 
@@ -2453,7 +2453,7 @@ window.addEventListener('load',altura);
 
         fun aplicarPosicao() {
             if (arrastando) return
-            val fracao = prefs.getFloat("rafaelBarraEditorPosicao", 0.5f).coerceIn(0f, 1f)
+            val fracao = prefs.getFloat("rafaelBarraEditorPosicao", 0f).coerceIn(0f, 1f)
             container.translationY = espacoLivre() * fracao
         }
         container.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> container.post { aplicarPosicao() } }
