@@ -122,6 +122,11 @@ class NoteEditorActivity :
         setContentView(binding.root)
         setupEdgeToEdge()
 
+        // AnkiDroid Rafael: sem a caixa de pre-visualizacao ao lado do editor no tablet (o olho da barra continua abrindo a previa)
+        binding.previewerFrame?.isVisible = false
+        binding.previewerFrameLayout?.isVisible = false
+        binding.noteEditorResizingDivider?.isVisible = false
+
         previewerFrame = binding.previewerFrame
         Timber.i("Note Editor is in %s mode", if (fragmented) "split" else "single-pane")
 
