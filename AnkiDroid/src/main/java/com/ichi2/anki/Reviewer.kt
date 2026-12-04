@@ -282,7 +282,13 @@ open class Reviewer :
             else -> launchCatchingTask { answerTimer.resume() }
         }
         super.onResume()
-        if (RafaelBackgroundSync.consumirRetorno()) rafaelSincronizarNaRevisao()
+        // ao abrir a revisao e ao voltar para o app: busca o que foi feito em outro aparelho
+        val voltou = RafaelBackgroundSync.consumirRetorno()
+        if (voltou || !rafaelSincronizouAoAbrir) {
+            rafaelSincronizouAoAbrir = true
+            rafaelSincronizarNaRevisao()
+        }
+        rafaelUltimaAtividadeMs = System.currentTimeMillis()
         rafaelIniciarChecagemDeSync()
         if (typeAnswer?.autoFocusEditText() == true) {
             answerField?.focusWithKeyboard()
@@ -297,6 +303,20 @@ open class Reviewer :
 
     private var rafaelSyncPendente = false
     private var rafaelChecagemDeSyncIniciada = false
+    private var rafaelSincronizouAoAbrir = false
+    private var rafaelSincronizando = false
+    private var rafaelUltimaAtividadeMs = System.currentTimeMillis()
+    private var rafaelUltimaSyncParadoMs = 0L
+
+    /** qualquer toque ou tecla conta como atividade; o primeiro toque depois de um tempo parado confere os outros aparelhos */
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        val agora = System.currentTimeMillis()
+        val parado = agora - rafaelUltimaAtividadeMs
+        rafaelUltimaAtividadeMs = agora
+        rafaelUltimaSyncParadoMs = 0L
+        if (parado >= 45_000L) rafaelSincronizarNaRevisao()
+    }
 
     private fun rafaelIconeSync(pendente: Boolean): android.graphics.drawable.Drawable? {
         val base = ContextCompat.getDrawable(this, R.drawable.ic_sync)?.mutate() ?: return null
@@ -330,15 +350,26 @@ open class Reviewer :
         rafaelChecagemDeSyncIniciada = true
         lifecycleScope.launch {
             lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+                var ultimaChecagemMs = 0L
                 while (true) {
                     try {
-                        rafaelChecarSyncPendente()
+                        val agora = System.currentTimeMillis()
+                        if (agora - rafaelUltimaAtividadeMs >= 60_000L) {
+                            // parado ha 1 minuto: envia e recebe sem mexer na tela; depois repete a cada 2 minutos
+                            if (agora - rafaelUltimaSyncParadoMs >= 120_000L) {
+                                rafaelUltimaSyncParadoMs = agora
+                                rafaelSincronizarNaRevisao(silencioso = true)
+                            }
+                        } else if (agora - ultimaChecagemMs >= 120_000L) {
+                            ultimaChecagemMs = agora
+                            rafaelChecarSyncPendente()
+                        }
                     } catch (e: kotlinx.coroutines.CancellationException) {
                         throw e
                     } catch (e: Exception) {
                         Timber.w(e, "checagem de sync pendente falhou")
                     }
-                    kotlinx.coroutines.delay(120_000L)
+                    kotlinx.coroutines.delay(20_000L)
                 }
             }
         }
@@ -348,8 +379,26 @@ open class Reviewer :
 
     override fun rafaelSincronizarPeloBotao() = rafaelSincronizarNaRevisao(manual = true)
 
-    private fun rafaelSincronizarNaRevisao(manual: Boolean = false) {
+    private fun rafaelSincronizarNaRevisao(
+        manual: Boolean = false,
+        silencioso: Boolean = false,
+    ) {
+        if (rafaelSincronizando) return
+        rafaelSincronizando = true
         launchCatchingTask {
+            try {
+                rafaelSincronizarAgora(manual, silencioso)
+            } finally {
+                rafaelSincronizando = false
+            }
+        }
+    }
+
+    private suspend fun rafaelSincronizarAgora(
+        manual: Boolean,
+        silencioso: Boolean,
+    ) {
+        run fora@{
             val intervalo = sharedPrefs().getString("rafaelAutoSyncInterval", null)
             // pelo botao (manual) vale sempre; ao voltar para o app, so com a sincronizacao automatica ligada
             val bloqueio =
@@ -364,15 +413,15 @@ open class Reviewer :
                 }
             if (bloqueio != null) {
                 if (manual) showSnackbar(bloqueio, Snackbar.LENGTH_LONG)
-                return@launchCatchingTask
+                return@fora
             }
-            val auth = syncAuth() ?: return@launchCatchingTask
+            val auth = syncAuth() ?: return@fora
             val status =
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     runCatching { CollectionManager.getBackend().syncStatus(auth) }.getOrNull()
                 } ?: run {
                     if (manual) showSnackbar("N\u00e3o foi poss\u00edvel sincronizar agora", Snackbar.LENGTH_LONG)
-                    return@launchCatchingTask
+                    return@fora
                 }
             val avisoCompleta = "Sincroniza\u00e7\u00e3o completa necess\u00e1ria: volte \u00e0 lista de baralhos"
             when (status.required) {
@@ -380,20 +429,26 @@ open class Reviewer :
                 anki.sync.SyncStatusResponse.Required.FULL_SYNC -> {
                     rafaelDefinirSyncPendente(true)
                     showSnackbar(avisoCompleta, Snackbar.LENGTH_LONG)
-                    return@launchCatchingTask
+                    return@fora
                 }
                 else -> {
                     rafaelDefinirSyncPendente(false)
                     if (manual) showSnackbar("J\u00e1 est\u00e1 sincronizado", Snackbar.LENGTH_SHORT)
-                    return@launchCatchingTask
+                    return@fora
                 }
             }
             Timber.i("sync na revisao: iniciando (manual=%b)", manual)
             try {
-                val resposta = withProgress("Sincronizando\u2026") { withCol { syncCollection(auth, syncMedia = false) } }
+                val antes = currentCard?.let { it.id to it.mod }
+                val resposta =
+                    if (silencioso) {
+                        withCol { syncCollection(auth, syncMedia = false) }
+                    } else {
+                        withProgress("Sincronizando\u2026") { withCol { syncCollection(auth, syncMedia = false) } }
+                    }
                 if (resposta.required != anki.sync.SyncCollectionResponse.ChangesRequired.NO_CHANGES) {
                     showSnackbar(avisoCompleta, Snackbar.LENGTH_LONG)
-                    return@launchCatchingTask
+                    return@fora
                 }
                 if (resposta.hasNewEndpoint() && resposta.newEndpoint.isNotEmpty()) {
                     Prefs.currentSyncUri = resposta.newEndpoint
@@ -404,14 +459,19 @@ open class Reviewer :
                     com.ichi2.anki.worker.SyncMediaWorker
                         .start(this@Reviewer, auth)
                 }
-                updateCardAndRedraw()
+                // so troca o card da tela se ele mudou em outro aparelho (ex.: ja foi respondido la)
+                val depois = antes?.let { a -> withCol { runCatching { getCard(a.first) }.getOrNull() }?.let { it.id to it.mod } }
+                if (manual || antes == null || antes != depois) {
+                    updateCardAndRedraw()
+                    if (!manual && antes != null) showSnackbar("Atualizado com o que voc\u00ea fez em outro aparelho", Snackbar.LENGTH_SHORT)
+                }
                 rafaelDefinirSyncPendente(false)
                 if (manual) showSnackbar("Sincronizado", Snackbar.LENGTH_SHORT)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Timber.w(e, "sync ao voltar para a revisao: falhou")
-                showSnackbar("N\u00e3o foi poss\u00edvel sincronizar agora", Snackbar.LENGTH_LONG)
+                if (!silencioso) showSnackbar("N\u00e3o foi poss\u00edvel sincronizar agora", Snackbar.LENGTH_LONG)
             }
         }
     }

@@ -22,7 +22,7 @@ object RafaelBackgroundSync : DefaultLifecycleObserver {
     private var voltouEmMs = 0L
 
     /** tempo minimo fora do app para a revisao buscar as mudancas do PC ao voltar */
-    private const val AUSENCIA_MINIMA_MS = 20_000L
+    private const val AUSENCIA_MINIMA_MS = 5_000L
 
     fun register() {
         ProcessLifecycleOwner.get().lifecycle.addObserver(this)
