@@ -286,8 +286,9 @@ open class Reviewer :
         val voltou = RafaelBackgroundSync.consumirRetorno()
         if (voltou || !rafaelSincronizouAoAbrir) {
             rafaelSincronizouAoAbrir = true
-            rafaelSincronizarNaRevisao()
+            if (RafaelBastao.ativo()) rafaelConferirBastao() else rafaelSincronizarNaRevisao()
         }
+        rafaelAtualizarFaixa()
         rafaelUltimaAtividadeMs = System.currentTimeMillis()
         rafaelIniciarChecagemDeSync()
         if (typeAnswer?.autoFocusEditText() == true) {
@@ -354,8 +355,11 @@ open class Reviewer :
                 while (true) {
                     try {
                         val agora = System.currentTimeMillis()
-                        if (agora - rafaelUltimaAtividadeMs >= 60_000L) {
-                            // parado ha 1 minuto: envia e recebe sem mexer na tela; depois repete a cada 2 minutos
+                        if (RafaelBastao.modoSemInternet) {
+                            // modo sem internet: assim que a conexao voltar, envia e sai do modo
+                            if (com.ichi2.utils.NetworkUtils.isOnline) rafaelConferirBastao()
+                        } else if (agora - rafaelUltimaAtividadeMs >= 45_000L) {
+                            // parado ha 45 s: envia e recebe sem mexer na tela; depois repete a cada 2 minutos
                             if (agora - rafaelUltimaSyncParadoMs >= 120_000L) {
                                 rafaelUltimaSyncParadoMs = agora
                                 rafaelSincronizarNaRevisao(silencioso = true)
@@ -387,7 +391,7 @@ open class Reviewer :
         rafaelSincronizando = true
         launchCatchingTask {
             try {
-                rafaelSincronizarAgora(manual, silencioso)
+                rafaelSincronizarAgora(manual, silencioso, obrigatorio = !manual && RafaelBastao.ativo())
             } finally {
                 rafaelSincronizando = false
             }
@@ -397,7 +401,10 @@ open class Reviewer :
     private suspend fun rafaelSincronizarAgora(
         manual: Boolean,
         silencioso: Boolean,
+        obrigatorio: Boolean,
     ) {
+        rafaelSyncOk = false
+        rafaelSyncMotivo = ""
         run fora@{
             val intervalo = sharedPrefs().getString("rafaelAutoSyncInterval", null)
             // pelo botao (manual) vale sempre; ao voltar para o app, so com a sincronizacao automatica ligada
@@ -405,13 +412,14 @@ open class Reviewer :
                 when {
                     !isLoggedIn() -> "Fa\u00e7a login no AnkiWeb para sincronizar"
                     !com.ichi2.utils.NetworkUtils.isOnline -> "Sem internet para sincronizar"
-                    manual -> null
+                    manual || obrigatorio -> null
                     !Prefs.isAutoSyncEnabled || intervalo == "0" -> ""
                     com.ichi2.anki.sync.MeteredSyncPolicy
                         .shouldBlock() -> ""
                     else -> null
                 }
             if (bloqueio != null) {
+                rafaelSyncMotivo = bloqueio
                 if (manual) showSnackbar(bloqueio, Snackbar.LENGTH_LONG)
                 return@fora
             }
@@ -420,6 +428,7 @@ open class Reviewer :
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     runCatching { CollectionManager.getBackend().syncStatus(auth) }.getOrNull()
                 } ?: run {
+                    rafaelSyncMotivo = "o AnkiWeb n\u00e3o respondeu"
                     if (manual) showSnackbar("N\u00e3o foi poss\u00edvel sincronizar agora", Snackbar.LENGTH_LONG)
                     return@fora
                 }
@@ -428,11 +437,14 @@ open class Reviewer :
                 anki.sync.SyncStatusResponse.Required.NORMAL_SYNC -> rafaelDefinirSyncPendente(true)
                 anki.sync.SyncStatusResponse.Required.FULL_SYNC -> {
                     rafaelDefinirSyncPendente(true)
+                    rafaelSyncMotivo = avisoCompleta
                     showSnackbar(avisoCompleta, Snackbar.LENGTH_LONG)
                     return@fora
                 }
                 else -> {
                     rafaelDefinirSyncPendente(false)
+                    rafaelSyncOk = true
+                    RafaelBastao.aposSincronizar()
                     if (manual) showSnackbar("J\u00e1 est\u00e1 sincronizado", Snackbar.LENGTH_SHORT)
                     return@fora
                 }
@@ -447,6 +459,7 @@ open class Reviewer :
                         withProgress("Sincronizando\u2026") { withCol { syncCollection(auth, syncMedia = false) } }
                     }
                 if (resposta.required != anki.sync.SyncCollectionResponse.ChangesRequired.NO_CHANGES) {
+                    rafaelSyncMotivo = avisoCompleta
                     showSnackbar(avisoCompleta, Snackbar.LENGTH_LONG)
                     return@fora
                 }
@@ -466,15 +479,247 @@ open class Reviewer :
                     if (!manual && antes != null) showSnackbar("Atualizado com o que voc\u00ea fez em outro aparelho", Snackbar.LENGTH_SHORT)
                 }
                 rafaelDefinirSyncPendente(false)
+                rafaelSyncOk = true
+                RafaelBastao.aposSincronizar()
                 if (manual) showSnackbar("Sincronizado", Snackbar.LENGTH_SHORT)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Timber.w(e, "sync ao voltar para a revisao: falhou")
+                rafaelSyncMotivo = e.localizedMessage ?: "erro ao sincronizar"
                 if (!silencioso) showSnackbar("N\u00e3o foi poss\u00edvel sincronizar agora", Snackbar.LENGTH_LONG)
             }
         }
     }
+
+    // region AnkiDroid Rafael: bastao entre celular e tablet, trava sem internet e modo "revisao sem internet"
+
+    private var rafaelSyncOk = false
+    private var rafaelSyncMotivo = ""
+    private var rafaelBastaoConferindo = false
+    private var rafaelEngolirGesto = false
+    private var rafaelTrava: View? = null
+    private var rafaelFaixa: android.widget.TextView? = null
+
+    override fun rafaelAoResponder() {
+        RafaelBastao.registrarResposta()
+        rafaelAtualizarFaixa()
+    }
+
+    /** depois de 45 s parado, o primeiro toque nao responde nada: primeiro confere o outro aparelho */
+    private fun rafaelPrecisaConferir(): Boolean {
+        if (rafaelTrava != null || !RafaelBastao.ativo() || RafaelBastao.modoSemInternet) return false
+        val agora = System.currentTimeMillis()
+        if (agora - rafaelUltimaAtividadeMs < 45_000L) return false
+        rafaelUltimaAtividadeMs = agora
+        rafaelConferirBastao()
+        return true
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        val acao = ev.actionMasked
+        if (rafaelEngolirGesto && acao != MotionEvent.ACTION_DOWN) {
+            if (acao == MotionEvent.ACTION_UP || acao == MotionEvent.ACTION_CANCEL) rafaelEngolirGesto = false
+            return true
+        }
+        rafaelEngolirGesto = false
+        if (rafaelBastaoConferindo && rafaelTrava == null) return true
+        if (acao == MotionEvent.ACTION_DOWN && rafaelPrecisaConferir()) {
+            rafaelEngolirGesto = true
+            return true
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.keyCode == KeyEvent.KEYCODE_BACK) return super.dispatchKeyEvent(event)
+        if (rafaelBastaoConferindo || rafaelTrava != null) return true
+        if (event.action == KeyEvent.ACTION_DOWN && rafaelPrecisaConferir()) return true
+        return super.dispatchKeyEvent(event)
+    }
+
+    private fun rafaelConferirBastao(forcar: Boolean = false) {
+        if (rafaelBastaoConferindo) return
+        rafaelBastaoConferindo = true
+        launchCatchingTask {
+            try {
+                rafaelConferirBastaoAgora(forcar)
+            } finally {
+                rafaelBastaoConferindo = false
+                rafaelUltimaAtividadeMs = System.currentTimeMillis()
+            }
+        }
+    }
+
+    private suspend fun rafaelConferirBastaoAgora(forcar: Boolean) {
+        if (RafaelBastao.modoSemInternet) {
+            if (com.ichi2.utils.NetworkUtils.isOnline) rafaelSairDoModoSemInternet()
+            rafaelAtualizarFaixa()
+            return
+        }
+        val resposta = RafaelBastao.chamar("pegar", forcar)
+        if (resposta == null) {
+            rafaelMostrarTrava(
+                "Sem internet — revisão travada para não bagunçar a sincronização.",
+                continuar = false,
+            )
+            return
+        }
+        if (!resposta.ok) {
+            if (resposta.motivo == "nao_enviado") {
+                val outro = resposta.dono
+                rafaelMostrarTrava(
+                    if (resposta.semInternet) {
+                        "O $outro está em modo sem internet, com respostas a caminho. Abra o $outro com internet para enviar."
+                    } else {
+                        "O $outro ainda tem respostas não enviadas. Abra o $outro para enviar."
+                    },
+                    continuar = true,
+                )
+            } else {
+                rafaelMostrarTrava("O site não liberou a revisão (${resposta.motivo}).", continuar = false)
+            }
+            return
+        }
+        rafaelSincronizarAgora(manual = false, silencioso = false, obrigatorio = true)
+        if (!rafaelSyncOk) {
+            rafaelMostrarTrava("Revisão travada: não foi possível sincronizar ($rafaelSyncMotivo).", continuar = false)
+            return
+        }
+        rafaelEsconderTrava()
+        if (resposta.mudou) showSnackbar("Atualizado com o que você fez no ${resposta.de}", Snackbar.LENGTH_SHORT)
+    }
+
+    private suspend fun rafaelSairDoModoSemInternet() {
+        val antes = RafaelBastao.chamar("ler") ?: return
+        val eu = RafaelBastao.aparelho()
+        val outroUsou =
+            antes.dono != eu && antes.dono != "nenhum" &&
+                antes.ultimaResposta * 1000L >= RafaelBastao.semInternetDesdeMs - 60_000L
+        rafaelSincronizarAgora(manual = false, silencioso = false, obrigatorio = true)
+        if (!rafaelSyncOk) {
+            showSnackbar("Ainda não deu para enviar ($rafaelSyncMotivo)", Snackbar.LENGTH_LONG)
+            return
+        }
+        RafaelBastao.chamar("pegar", forcar = true)
+        RafaelBastao.sairSemInternet()
+        RafaelBastao.soltar()
+        rafaelEsconderTrava()
+        showSnackbar(
+            if (outroUsou) {
+                "Respostas enviadas. O ${antes.dono} revisou nesse intervalo: pode ter havido revisão repetida."
+            } else {
+                "Internet de volta: respostas enviadas."
+            },
+            Snackbar.LENGTH_LONG,
+        )
+    }
+
+    private fun rafaelEsconderTrava() {
+        rafaelTrava?.let { (it.parent as? ViewGroup)?.removeView(it) }
+        rafaelTrava = null
+    }
+
+    private fun rafaelMostrarTrava(
+        texto: String,
+        continuar: Boolean,
+    ) {
+        rafaelEsconderTrava()
+        val d = resources.displayMetrics.density
+        val fundo =
+            android.util.TypedValue().let { tv ->
+                if (theme.resolveAttribute(android.R.attr.colorBackground, tv, true)) tv.data else android.graphics.Color.BLACK
+            }
+        val caixa =
+            LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = android.view.Gravity.CENTER
+                setBackgroundColor(fundo)
+                isClickable = true
+                elevation = 64 * d
+                setPadding((24 * d).toInt(), (24 * d).toInt(), (24 * d).toInt(), (24 * d).toInt())
+            }
+        caixa.addView(
+            android.widget.TextView(this).apply {
+                text = texto
+                textSize = 18f
+                gravity = android.view.Gravity.CENTER
+                setPadding(0, 0, 0, (20 * d).toInt())
+            },
+        )
+
+        fun botao(
+            rotulo: String,
+            aoTocar: () -> Unit,
+        ) {
+            caixa.addView(
+                android.widget.Button(this).apply {
+                    text = rotulo
+                    isAllCaps = false
+                    setOnClickListener { aoTocar() }
+                },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    topMargin = (8 * d).toInt()
+                },
+            )
+        }
+        botao("Tentar de novo") { rafaelConferirBastao() }
+        if (continuar) {
+            botao("Continuar mesmo assim") { rafaelConferirBastao(forcar = true) }
+        } else {
+            botao("Revisão sem internet") { rafaelPedirRevisaoSemInternet() }
+        }
+        addContentView(caixa, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        rafaelTrava = caixa
+    }
+
+    private fun rafaelPedirRevisaoSemInternet() {
+        androidx.appcompat.app.AlertDialog
+            .Builder(this)
+            .setMessage("Você vai revisar sem internet. Não estude no outro aparelho até este enviar.")
+            .setPositiveButton("Revisar sem internet") { _, _ ->
+                launchCatchingTask {
+                    // se ainda houver conexao (ex.: antes de embarcar), avisa o outro aparelho que ha respostas a caminho
+                    RafaelBastao.chamar("offline")
+                    RafaelBastao.entrarSemInternet()
+                    rafaelEsconderTrava()
+                    rafaelAtualizarFaixa()
+                }
+            }.setNegativeButton("Cancelar", null)
+            .show()
+    }
+
+    /** marca visivel do modo sem internet, com a contagem de respostas a enviar */
+    private fun rafaelAtualizarFaixa() {
+        if (!RafaelBastao.modoSemInternet) {
+            rafaelFaixa?.let { (it.parent as? ViewGroup)?.removeView(it) }
+            rafaelFaixa = null
+            return
+        }
+        val faixa =
+            rafaelFaixa ?: android.widget.TextView(this).also { nova ->
+                val d = resources.displayMetrics.density
+                nova.textSize = 12f
+                nova.setTextColor(android.graphics.Color.BLACK)
+                nova.setBackgroundColor(0xFFFFC107.toInt())
+                nova.setPadding((10 * d).toInt(), (2 * d).toInt(), (10 * d).toInt(), (2 * d).toInt())
+                nova.elevation = 32 * d
+                addContentView(
+                    nova,
+                    android.widget.FrameLayout
+                        .LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                            android.view.Gravity.BOTTOM or android.view.Gravity.CENTER_HORIZONTAL,
+                        ).apply { bottomMargin = (28 * d).toInt() },
+                )
+                rafaelFaixa = nova
+            }
+        val n = RafaelBastao.respostasSemInternet
+        faixa.text = "sem internet — $n ${if (n == 1) "resposta" else "respostas"} para enviar"
+    }
+
+    // endregion
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)

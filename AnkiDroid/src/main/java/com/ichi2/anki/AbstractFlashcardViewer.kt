@@ -888,9 +888,13 @@ abstract class AbstractFlashcardViewer :
                 currentEase = rating
 
                 answerCardInner(rating)
+                rafaelAoResponder()
                 updateCardAndRedraw()
             }
         }
+
+    /** AnkiDroid Rafael: chamado depois de cada resposta; a tela de revisao avisa o bastao */
+    protected open fun rafaelAoResponder() {}
 
     open suspend fun answerCardInner(rating: Rating) {
         // Legacy tests assume they can call answerCard() even outside of Reviewer

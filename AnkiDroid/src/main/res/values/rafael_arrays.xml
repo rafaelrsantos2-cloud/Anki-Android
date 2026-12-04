@@ -15,4 +15,14 @@
         <item>20</item>
         <item>30</item>
     </string-array>
+    <string-array name="rafael_bastao_aparelho_entries" translatable="false">
+        <item>Autom&#225;tico (pelo tamanho da tela)</item>
+        <item>Celular</item>
+        <item>Tablet</item>
+    </string-array>
+    <string-array name="rafael_bastao_aparelho_values" translatable="false">
+        <item>auto</item>
+        <item>celular</item>
+        <item>tablet</item>
+    </string-array>
 </resources>

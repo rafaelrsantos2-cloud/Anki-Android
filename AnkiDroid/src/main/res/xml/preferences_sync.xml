@@ -33,6 +33,24 @@
         app:useSimpleSummaryProvider="true"/>
     <SwitchPreferenceCompat
         android:defaultValue="true"
+        android:key="rafaelBastaoAtivo"
+        android:summary="S&#243; um aparelho revisa por vez: celular e tablet se avisam pelo site. Sem internet, a revis&#227;o trava."
+        android:title="Bast&#227;o entre celular e tablet" />
+    <ListPreference
+        android:defaultValue="auto"
+        android:dependency="rafaelBastaoAtivo"
+        android:entries="@array/rafael_bastao_aparelho_entries"
+        android:entryValues="@array/rafael_bastao_aparelho_values"
+        android:key="rafaelBastaoAparelho"
+        android:title="Nome deste aparelho no bast&#227;o"
+        app:useSimpleSummaryProvider="true"/>
+    <EditTextPreference
+        android:dependency="rafaelBastaoAtivo"
+        android:key="rafaelBastaoChave"
+        android:summary="Deixe vazio para usar a chave que j&#225; vem no app"
+        android:title="Chave do bast&#227;o" />
+    <SwitchPreferenceCompat
+        android:defaultValue="true"
         android:key="@string/sync_status_badge_key"
         android:summary="@string/sync_status_badge_summ"
         android:title="@string/sync_status_badge" />

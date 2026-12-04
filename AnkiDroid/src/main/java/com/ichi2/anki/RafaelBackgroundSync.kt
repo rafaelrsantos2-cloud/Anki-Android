@@ -53,8 +53,11 @@ object RafaelBackgroundSync : DefaultLifecycleObserver {
                 PreferenceManager
                     .getDefaultSharedPreferences(contexto)
                     .getString("rafaelAutoSyncInterval", null)
+            // com o bastao ligado, sair do app sempre envia (nao depende das opcoes de sincronizacao automatica)
+            val bastao = RafaelBastao.ativo() && !RafaelBastao.modoSemInternet
             val motivo =
                 when {
+                    bastao && isLoggedIn() && NetworkUtils.isOnline && agora - ultimoInicioMs >= 5_000L -> null
                     !Prefs.isAutoSyncEnabled -> "sincronizacao automatica desligada"
                     intervalo == "0" -> "intervalo = nao sincronizar"
                     !isLoggedIn() -> "sem login"
@@ -71,6 +74,7 @@ object RafaelBackgroundSync : DefaultLifecycleObserver {
             ultimoInicioMs = agora
             Timber.i("sync ao sair: iniciando em segundo plano")
             SyncWorker.start(contexto, auth, shouldFetchMedia())
+            if (bastao) RafaelBastao.soltarQuandoEnviar(contexto)
         } catch (e: Exception) {
             Timber.w(e, "sync ao sair: falhou ao iniciar")
         }
