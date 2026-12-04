@@ -1057,7 +1057,8 @@ abstract class AbstractFlashcardViewer :
                 touchLayerContainerParams.addRule(RelativeLayout.BELOW, R.id.mic_tool_bar_layer)
                 answerAreaParams.addRule(if (naEsquerda) RelativeLayout.ALIGN_PARENT_START else RelativeLayout.ALIGN_PARENT_END)
                 answerAreaParams.addRule(RelativeLayout.BELOW, R.id.mic_tool_bar_layer)
-                answerAreaParams.width = (30 * resources.displayMetrics.density).toInt()
+                // largura escolhida arrastando a alca para os lados (gravada em dp)
+                answerAreaParams.width = (sharedPrefs().getFloat("rafaelBarraLateralLargura", 30f).coerceIn(24f, 140f) * resources.displayMetrics.density).toInt()
                 answerAreaParams.height = ViewGroup.LayoutParams.MATCH_PARENT
                 // os botoes ocupam so o meio da coluna (4 x 76dp), ao alcance do polegar
                 // a posicao vertical do bloco e dada pelo espaco acima dele (ver aplicarPosicao)
@@ -1161,21 +1162,47 @@ abstract class AbstractFlashcardViewer :
                 answerArea.post { aplicarPosicao() }
                 var toqueInicialY = 0f
                 var topoInicial = 0
+                // alca: arrastar para cima/baixo move o bloco; para os lados engorda ou afina a barra
+                var toqueInicialX = 0f
+                var larguraInicial = 0
+                var eixo = 0 // 0 = ainda nao decidido, 1 = vertical, 2 = horizontal
+                val limiar = 10 * densidade
                 alca.setOnTouchListener { _, evento ->
                     when (evento.actionMasked) {
                         android.view.MotionEvent.ACTION_DOWN -> {
                             arrastando = true
                             toqueInicialY = evento.rawY
                             topoInicial = answerArea.paddingTop
+                            toqueInicialX = evento.rawX
+                            larguraInicial = answerArea.width
+                            eixo = 0
                         }
                         android.view.MotionEvent.ACTION_MOVE -> {
-                            moverPara((topoInicial + (evento.rawY - toqueInicialY)).toInt().coerceIn(0, espacoLivre()))
+                            val dx = evento.rawX - toqueInicialX
+                            val dy = evento.rawY - toqueInicialY
+                            if (eixo == 0 && maxOf(kotlin.math.abs(dx), kotlin.math.abs(dy)) > limiar) {
+                                eixo = if (kotlin.math.abs(dx) > kotlin.math.abs(dy)) 2 else 1
+                            }
+                            if (eixo == 1) {
+                                moverPara((topoInicial + dy).toInt().coerceIn(0, espacoLivre()))
+                            } else if (eixo == 2) {
+                                val ganho = if (naEsquerda) dx else -dx
+                                val nova = (larguraInicial + ganho).toInt().coerceIn((24 * densidade).toInt(), (140 * densidade).toInt())
+                                val lp = answerArea.layoutParams
+                                if (lp.width != nova) {
+                                    lp.width = nova
+                                    answerArea.layoutParams = lp
+                                }
+                            }
                         }
                         android.view.MotionEvent.ACTION_UP,
                         android.view.MotionEvent.ACTION_CANCEL,
                         -> {
+                            if (eixo == 2) {
+                                prefsBarra.edit().putFloat("rafaelBarraLateralLargura", answerArea.layoutParams.width / densidade).apply()
+                            }
                             val livre = espacoLivre()
-                            if (livre > 0) {
+                            if (eixo != 2 && livre > 0) {
                                 prefsBarra
                                     .edit()
                                     .putFloat("rafaelBarraLateralPosicao", answerArea.paddingTop.toFloat() / livre)
