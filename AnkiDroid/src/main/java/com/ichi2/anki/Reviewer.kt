@@ -501,9 +501,20 @@ open class Reviewer :
     private var rafaelTrava: View? = null
     private var rafaelFaixa: android.widget.TextView? = null
 
+    /** ja conferiu o bastao com sucesso nesta revisao (a tolerancia so vale para quem ja estava revisando) */
+    private var rafaelBastaoJaConferiu = false
+
+    /** cards que ainda pode responder depois que a internet caiu no meio da revisao; -1 = sem queda */
+    private var rafaelTolerancia = -1
+
     override fun rafaelAoResponder() {
         RafaelBastao.registrarResposta()
         rafaelAtualizarFaixa()
+        if (rafaelTolerancia > 0) {
+            rafaelTolerancia--
+            // acabou a folga: tenta de novo e, se continuar sem internet, trava
+            if (rafaelTolerancia == 0) rafaelConferirBastao()
+        }
     }
 
     /** depois de 45 s parado, o primeiro toque nao responde nada: primeiro confere o outro aparelho */
@@ -558,6 +569,15 @@ open class Reviewer :
             return
         }
         val resposta = RafaelBastao.chamar("pegar", forcar)
+        if (resposta == null && rafaelBastaoJaConferiu && rafaelTolerancia != 0) {
+            // a internet caiu no meio da revisao: deixa responder mais 5 cards antes de travar (oscilacao do 4G)
+            if (rafaelTolerancia < 0) rafaelTolerancia = 5
+            showSnackbar(
+                "Sem internet: mais $rafaelTolerancia ${if (rafaelTolerancia == 1) "card" else "cards"} antes de a revis\u00e3o travar",
+                Snackbar.LENGTH_SHORT,
+            )
+            return
+        }
         if (resposta == null) {
             rafaelMostrarTrava(
                 "Sem internet — revisão travada para não bagunçar a sincronização.",
@@ -587,6 +607,8 @@ open class Reviewer :
             return
         }
         rafaelEsconderTrava()
+        rafaelBastaoJaConferiu = true
+        rafaelTolerancia = -1
         if (resposta.mudou) showSnackbar("Atualizado com o que você fez no ${resposta.de}", Snackbar.LENGTH_SHORT)
     }
 
