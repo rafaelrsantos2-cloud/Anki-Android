@@ -318,6 +318,8 @@ fun Context.showError(
     crashReportData.throwIfDialogUnusable(message)
 
     Timber.i("Error dialog displayed")
+    // AnkiDroid Rafael: o erro mostrado na tela vai para o site do Rafael
+    RafaelRelatorio.registrar("Erro na tela: $message", crashReportData?.exception)
 
     val helpAction = crashReportData?.helpAction?.takeIf { it.canExecute(this) }
 

@@ -379,6 +379,7 @@ open class AnkiDroidApp :
                     ProcessLifecycleOwner.get().lifecycle.addObserver(observer)
                 }
             RafaelBackgroundSync.register()
+            RafaelRelatorio.instalar()
         }
 
     /**

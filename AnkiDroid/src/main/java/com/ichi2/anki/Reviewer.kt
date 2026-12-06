@@ -487,6 +487,7 @@ open class Reviewer :
             } catch (e: Exception) {
                 Timber.w(e, "sync ao voltar para a revisao: falhou")
                 rafaelSyncMotivo = e.localizedMessage ?: "erro ao sincronizar"
+                RafaelRelatorio.registrar("Sincronizacao na revisao falhou (silencioso=$silencioso)", e)
                 if (!silencioso) showSnackbar("N\u00e3o foi poss\u00edvel sincronizar agora", Snackbar.LENGTH_LONG)
             }
         }
@@ -646,6 +647,7 @@ open class Reviewer :
         texto: String,
         continuar: Boolean,
     ) {
+        RafaelRelatorio.registrar("Trava da revisao: $texto")
         rafaelEsconderTrava()
         val d = resources.displayMetrics.density
         val fundo =

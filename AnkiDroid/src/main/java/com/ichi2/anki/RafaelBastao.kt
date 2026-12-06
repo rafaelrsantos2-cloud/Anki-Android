@@ -45,7 +45,7 @@ object RafaelBastao {
 
     private fun prefs(): SharedPreferences = PreferenceManager.getDefaultSharedPreferences(AnkiDroidApp.instance)
 
-    private fun chave(): String {
+    internal fun chave(): String {
         val digitada = prefs().getString("rafaelBastaoChave", "").orEmpty().trim()
         if (digitada.isNotEmpty()) return digitada
         val contexto = AnkiDroidApp.instance
