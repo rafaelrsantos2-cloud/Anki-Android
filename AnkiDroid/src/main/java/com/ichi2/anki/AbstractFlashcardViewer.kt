@@ -553,6 +553,11 @@ abstract class AbstractFlashcardViewer :
     /** AnkiDroid Rafael: botao de sincronizar da barra lateral (nulo com a barra em cima ou embaixo) */
     protected var rafaelBotaoSincronizarLateral: android.widget.ImageView? = null
 
+    /** AnkiDroid Rafael: botao "corrigir este card" da barra lateral; a tela de revisao implementa */
+    protected open fun rafaelCorrigirPeloBotao() {
+        // intentionally blank
+    }
+
     /** AnkiDroid Rafael: acao do botao de sincronizar da barra lateral; a tela de revisao implementa */
     protected open fun rafaelSincronizarPeloBotao() {
         // intentionally blank
@@ -1161,6 +1166,38 @@ abstract class AbstractFlashcardViewer :
                         .LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (48 * densidade).toInt())
                         .apply { topMargin = (4 * densidade).toInt() },
                 )
+                // corrigir o card e borracha da lousa tambem na barra lateral (a barra de cima some ao rolar)
+                fun botaoLateral(
+                    icone: Int,
+                    descricao: String,
+                    aoTocar: () -> Unit,
+                ): android.widget.ImageView =
+                    android.widget.ImageView(this).apply {
+                        setImageResource(icone)
+                        setColorFilter(android.graphics.Color.WHITE)
+                        scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
+                        setBackgroundColor(
+                            com.google.android.material.color.MaterialColors
+                                .getColor(this@AbstractFlashcardViewer, R.attr.showAnswerColor, 0),
+                        )
+                        contentDescription = descricao
+                        val margem = (3 * densidade).toInt()
+                        setPadding(margem, margem, margem, margem)
+                        setOnClickListener { aoTocar() }
+                    }
+                var depois = answerArea.indexOfChild(botaoSincronizar) + 1
+                for (botao in listOf(
+                    botaoLateral(R.drawable.ic_rafael_corrigir, "Corrigir este card") { rafaelCorrigirPeloBotao() },
+                    botaoLateral(R.drawable.ic_eraser, "Borracha da lousa") { toggleEraser() },
+                )) {
+                    answerArea.addView(
+                        botao,
+                        depois++,
+                        LinearLayout
+                            .LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (44 * densidade).toInt())
+                            .apply { topMargin = (4 * densidade).toInt() },
+                    )
+                }
                 // alca para arrastar o bloco para cima e para baixo; a posicao fica gravada
                 val alca =
                     android.widget.TextView(this).apply {

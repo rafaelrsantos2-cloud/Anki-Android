@@ -383,6 +383,8 @@ open class Reviewer :
 
     override fun rafaelSincronizarPeloBotao() = rafaelSincronizarNaRevisao(manual = true)
 
+    override fun rafaelCorrigirPeloBotao() = showCorrigirCardDialog()
+
     private fun rafaelSincronizarNaRevisao(
         manual: Boolean = false,
         silencioso: Boolean = false,
