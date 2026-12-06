@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AnkiDroid Rafael v43: tema transparente compativel com AppCompat para a tela que abre o filtro pelo link do site
+     (com o tema do Android puro, o app fechava: "You need to use a Theme.AppCompat theme"). -->
+<resources>
+    <style name="Theme.Rafael.Transparente" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:windowContentOverlay">@null</item>
+    </style>
+</resources>

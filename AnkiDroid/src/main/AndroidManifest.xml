@@ -112,7 +112,7 @@
         <!-- AnkiDroid Rafael: link do Caderno de Metas que monta o baralho filtrado e abre a revisao -->
         <activity
             android:name="com.ichi2.anki.RafaelFiltroActivity"
-            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:theme="@style/Theme.Rafael.Transparente"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

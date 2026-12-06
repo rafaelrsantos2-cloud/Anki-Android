@@ -22,7 +22,7 @@ import java.util.Locale
  */
 object RafaelRelatorio {
     private const val ENDERECO = "https://rodriguess.com.br/suplemento/erro_app.php"
-    private const val VERSAO = "v42"
+    private const val VERSAO = "v43"
     private val escopo = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val trava = Any()
 
@@ -37,7 +37,13 @@ object RafaelRelatorio {
             val texto =
                 buildString {
                     append("[$quando] ${RafaelBastao.aparelho()} $VERSAO: $titulo\n")
-                    if (erro != null) append(android.util.Log.getStackTraceString(erro).take(8000)).append('\n')
+                    if (erro != null) {
+                        append(
+                            android.util.Log
+                                .getStackTraceString(erro)
+                                .take(8000),
+                        ).append('\n')
+                    }
                 }
             synchronized(trava) { arquivo().appendText(texto) }
         } catch (e: Exception) {
