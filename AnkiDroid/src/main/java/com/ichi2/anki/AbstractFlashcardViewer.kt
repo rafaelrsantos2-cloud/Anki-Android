@@ -505,6 +505,48 @@ abstract class AbstractFlashcardViewer :
         // intentionally blank
     }
 
+    // region AnkiDroid Rafael: a barra de cima (menu e contagem) some ao rolar o texto para baixo e volta ao rolar para cima
+
+    private var rafaelBarraDeCimaEscondida = false
+    private var rafaelTrocaDaBarraMs = 0L
+    private var rafaelRolagemAcumulada = 0
+    private var rafaelContagemEstavaVisivel = false
+
+    internal fun rafaelAoRolar(
+        vert: Int,
+        antigo: Int,
+    ) {
+        // esconder/mostrar muda o tamanho do card e gera rolagens falsas: ignora por um instante
+        if (SystemClock.uptimeMillis() - rafaelTrocaDaBarraMs < 400) return
+        val passo = vert - antigo
+        if ((passo > 0) != (rafaelRolagemAcumulada > 0)) rafaelRolagemAcumulada = 0
+        rafaelRolagemAcumulada += passo
+        val limiar = (24 * resources.displayMetrics.density).toInt()
+        if (!rafaelBarraDeCimaEscondida && rafaelRolagemAcumulada > limiar && vert > limiar) {
+            rafaelEsconderBarraDeCima(true)
+        } else if (rafaelBarraDeCimaEscondida && (rafaelRolagemAcumulada < -limiar || vert <= 0)) {
+            rafaelEsconderBarraDeCima(false)
+        }
+    }
+
+    internal fun rafaelEsconderBarraDeCima(esconder: Boolean) {
+        if (rafaelBarraDeCimaEscondida == esconder) return
+        rafaelBarraDeCimaEscondida = esconder
+        rafaelTrocaDaBarraMs = SystemClock.uptimeMillis()
+        rafaelRolagemAcumulada = 0
+        // some so a barra em si; a moldura dela fica, para o texto nao entrar debaixo do relogio/camera
+        findViewById<View>(R.id.toolbar)?.visibility = if (esconder) View.GONE else View.VISIBLE
+        val contagem = topBarLayout ?: return
+        if (esconder) {
+            rafaelContagemEstavaVisivel = contagem.visibility == View.VISIBLE
+            if (rafaelContagemEstavaVisivel) contagem.visibility = View.GONE
+        } else if (rafaelContagemEstavaVisivel) {
+            contagem.visibility = View.VISIBLE
+        }
+    }
+
+    // endregion
+
     /** AnkiDroid Rafael: botao de sincronizar da barra lateral (nulo com a barra em cima ou embaixo) */
     protected var rafaelBotaoSincronizarLateral: android.widget.ImageView? = null
 
@@ -2282,6 +2324,7 @@ abstract class AbstractFlashcardViewer :
             oldVert: Int,
         ) {
             super.onScrollChanged(horiz, vert, oldHoriz, oldVert)
+            rafaelAoRolar(vert, oldVert)
             if (abs(horiz - oldHoriz) > abs(vert - oldVert)) {
                 isXScrolling = true
                 scrollHandler.removeCallbacks(scrollXRunnable)
@@ -2927,6 +2970,8 @@ abstract class AbstractFlashcardViewer :
             // onPageFinished will be called multiple times if the WebView redirects by setting window.location.href
             onPageFinishedCallback?.onPageFinished(view)
             view.loadUrl("javascript:onPageFinished();")
+            // AnkiDroid Rafael: card novo (ou virada do card) comeca com a barra de cima a mostra
+            rafaelEsconderBarraDeCima(false)
             // AnkiDroid Rafael: torna clicavel a linha do cid (elemento #cidself dos modelos de card)
             view.evaluateJavascript(
                 """
