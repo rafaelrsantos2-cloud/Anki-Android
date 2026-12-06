@@ -1189,6 +1189,7 @@ abstract class AbstractFlashcardViewer :
                 for (botao in listOf(
                     botaoLateral(R.drawable.ic_rafael_corrigir, "Corrigir este card") { rafaelCorrigirPeloBotao() },
                     botaoLateral(R.drawable.ic_eraser, "Borracha da lousa") { toggleEraser() },
+                    botaoLateral(R.drawable.ic_enable_whiteboard, "Ligar ou desligar a lousa") { toggleWhiteboard() },
                 )) {
                     answerArea.addView(
                         botao,
