@@ -461,12 +461,6 @@ abstract class AbstractFlashcardViewer :
         get() = SystemClock.elapsedRealtime()
     private val gestureListener =
         OnTouchListener { _, event ->
-            // AnkiDroid Rafael: a S Pen vai direto para o card (riscos gravados); nao vira gesto de toque nem de arrastar
-            val ferramenta = event.getToolType(0)
-            if (ferramenta == MotionEvent.TOOL_TYPE_STYLUS || ferramenta == MotionEvent.TOOL_TYPE_ERASER) {
-                processCardAction { cardWebView: WebView? -> cardWebView?.dispatchTouchEvent(event) }
-                return@OnTouchListener true
-            }
             if (gestureDetector!!.onTouchEvent(event)) {
                 return@OnTouchListener true
             }
@@ -510,66 +504,6 @@ abstract class AbstractFlashcardViewer :
     override fun onPageFinished(view: WebView) {
         // intentionally blank
     }
-
-    // region AnkiDroid Rafael: riscos da S Pen gravados no card (assets/rafael_tinta.js)
-
-    private val rafaelTintaScript: String by lazy {
-        kotlin.runCatching { assets.open("rafael_tinta.js").bufferedReader().use { it.readText() } }.getOrDefault("")
-    }
-
-    private val rafaelPastaDaMidia: java.io.File? by lazy { kotlin.runCatching { getColUnsafe.media.dir }.getOrNull() }
-
-    /** Depois de cada pagina (pergunta ou resposta) carregar: liga a caneta e redesenha os riscos guardados */
-    internal fun rafaelInjetarTinta(view: WebView) {
-        val id = currentCard?.id ?: return
-        if (rafaelTintaScript.isEmpty()) return
-        val lado = if (displayAnswer) "a" else "q"
-        view.evaluateJavascript("$rafaelTintaScript\n;window.rafaelTinta&&window.rafaelTinta.iniciar('$id','$lado');", null)
-    }
-
-    /** Guarda os riscos em _tinta_<cid>.json na pasta de midia, para irem junto na sincronizacao da midia */
-    inner class RafaelTintaJs {
-        private fun arquivo(cid: String): java.io.File? {
-            val id = cid.toLongOrNull() ?: return null
-            val pasta = rafaelPastaDaMidia ?: return null
-            return java.io.File(pasta, "_tinta_$id.json")
-        }
-
-        @android.webkit.JavascriptInterface
-        fun carregar(cid: String): String =
-            try {
-                arquivo(cid)?.takeIf { it.exists() }?.readText().orEmpty()
-            } catch (e: Exception) {
-                Timber.w(e, "tinta: nao leu")
-                ""
-            }
-
-        @android.webkit.JavascriptInterface
-        fun salvar(
-            cid: String,
-            json: String,
-        ) {
-            try {
-                val destino = arquivo(cid) ?: return
-                if (json.isEmpty()) {
-                    destino.delete()
-                    return
-                }
-                if (json.length > 3_000_000) return
-                // grava em outro arquivo e troca: a troca muda a data da pasta, e e por ela que a sincronizacao percebe
-                val provisorio = java.io.File(destino.parentFile, destino.name + ".tmp")
-                provisorio.writeText(json)
-                if (!provisorio.renameTo(destino)) {
-                    destino.delete()
-                    provisorio.renameTo(destino)
-                }
-            } catch (e: Exception) {
-                Timber.w(e, "tinta: nao gravou")
-            }
-        }
-    }
-
-    // endregion
 
     /** AnkiDroid Rafael: botao de sincronizar da barra lateral (nulo com a barra em cima ou embaixo) */
     protected var rafaelBotaoSincronizarLateral: android.widget.ImageView? = null
@@ -1380,7 +1314,6 @@ abstract class AbstractFlashcardViewer :
                 isScrollbarFadingEnabled = true
                 // Set transparent color to prevent flashing white when night mode enabled
                 setBackgroundColor(Color.argb(1, 0, 0, 0))
-                addJavascriptInterface(RafaelTintaJs(), "RafaelTinta")
                 CardViewerWebClient(resourceHandler, this@AbstractFlashcardViewer).apply {
                     webViewClient = this
                     this@AbstractFlashcardViewer.webViewClient = this
@@ -2994,7 +2927,6 @@ abstract class AbstractFlashcardViewer :
             // onPageFinished will be called multiple times if the WebView redirects by setting window.location.href
             onPageFinishedCallback?.onPageFinished(view)
             view.loadUrl("javascript:onPageFinished();")
-            rafaelInjetarTinta(view)
             // AnkiDroid Rafael: torna clicavel a linha do cid (elemento #cidself dos modelos de card)
             view.evaluateJavascript(
                 """
