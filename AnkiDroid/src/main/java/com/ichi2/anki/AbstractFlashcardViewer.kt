@@ -512,6 +512,9 @@ abstract class AbstractFlashcardViewer :
     private var rafaelRolagemAcumulada = 0
     private var rafaelContagemEstavaVisivel = false
 
+    /** AnkiDroid Rafael: o card rolou; a tela de revisao leva os riscos da lousa junto */
+    protected open fun rafaelRolou(vert: Int) {}
+
     internal fun rafaelAoRolar(
         vert: Int,
         antigo: Int,
@@ -2325,6 +2328,7 @@ abstract class AbstractFlashcardViewer :
         ) {
             super.onScrollChanged(horiz, vert, oldHoriz, oldVert)
             rafaelAoRolar(vert, oldVert)
+            rafaelRolou(vert)
             if (abs(horiz - oldHoriz) > abs(vert - oldVert)) {
                 isXScrolling = true
                 scrollHandler.removeCallbacks(scrollXRunnable)
@@ -2972,6 +2976,7 @@ abstract class AbstractFlashcardViewer :
             view.loadUrl("javascript:onPageFinished();")
             // AnkiDroid Rafael: card novo (ou virada do card) comeca com a barra de cima a mostra
             rafaelEsconderBarraDeCima(false)
+            rafaelRolou(view.scrollY)
             // AnkiDroid Rafael: torna clicavel a linha do cid (elemento #cidself dos modelos de card)
             view.evaluateJavascript(
                 """

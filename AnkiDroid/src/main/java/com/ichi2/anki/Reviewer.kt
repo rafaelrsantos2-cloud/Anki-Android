@@ -508,6 +508,10 @@ open class Reviewer :
     /** cards que ainda pode responder depois que a internet caiu no meio da revisao; -1 = sem queda */
     private var rafaelTolerancia = -1
 
+    override fun rafaelRolou(vert: Int) {
+        whiteboard?.rolagemY = vert.toFloat()
+    }
+
     override fun rafaelAoResponder() {
         RafaelBastao.registrarResposta()
         rafaelAtualizarFaixa()

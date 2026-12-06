@@ -84,12 +84,27 @@ class Whiteboard(
     private val currentStrokeWidth: Int
         get() = ankiActivity.sharedPrefs().getInt("whiteBoardStrokeWidth", 6)
 
+    /**
+     * AnkiDroid Rafael: quanto o card esta rolado. Os riscos ficam guardados na posicao do texto
+     * (e nao da tela), entao acompanham o texto quando o card rola.
+     */
+    var rolagemY = 0f
+        set(valor) {
+            if (field != valor) {
+                field = valor
+                invalidate()
+            }
+        }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         canvas.apply {
             drawColor(0)
-            drawBitmap(bitmap, 0f, 0f, bitmapPaint)
+            save()
+            translate(0f, -rolagemY)
+            undo.desenhar(this)
             drawPath(path, paint)
+            restore()
         }
     }
 
@@ -111,7 +126,7 @@ class Whiteboard(
      */
     private fun handleDrawEvent(event: MotionEvent): Boolean {
         val x = event.x
-        val y = event.y
+        val y = event.y + rolagemY
         if (event.getToolType(event.actionIndex) == MotionEvent.TOOL_TYPE_ERASER || reviewerEraserModeIsToggledOn) {
             eraseTouchedStroke(event)
             return true
@@ -136,7 +151,7 @@ class Whiteboard(
                 }
                 if (isCurrentlyDrawing) {
                     for (i in 0 until event.historySize) {
-                        drawAlong(event.getHistoricalX(i), event.getHistoricalY(i))
+                        drawAlong(event.getHistoricalX(i), event.getHistoricalY(i) + rolagemY)
                     }
                     drawAlong(x, y)
                     invalidate()
@@ -192,7 +207,7 @@ class Whiteboard(
      */
     private fun eraseTouchedStroke(event: MotionEvent) {
         if (!undoEmpty()) {
-            val didErase = undo.erase(event.x.toInt(), event.y.toInt())
+            val didErase = undo.erase(event.x.toInt(), (event.y + rolagemY).toInt())
             if (didErase) {
                 undo.apply()
                 if (undoEmpty()) {
@@ -434,6 +449,13 @@ class Whiteboard(
 
         fun size(): Int = list.size
 
+        /** desenha todos os riscos (a tela ja vem deslocada pela rolagem do card) */
+        fun desenhar(tela: Canvas) {
+            for (action in list) {
+                action.apply(tela)
+            }
+        }
+
         fun pop() {
             list.removeAt(list.size - 1)
         }
@@ -451,7 +473,8 @@ class Whiteboard(
             y: Int,
         ): Boolean {
             var didErase = false
-            val clip = Region(0, 0, displayDimensions.x, displayDimensions.y)
+            // os riscos ficam na posicao do texto, que pode passar (e muito) da altura da tela
+            val clip = Region(-10_000, -10_000, displayDimensions.x + 10_000, 2_000_000)
             val eraserPath = Path()
             eraserPath.addRect((x - 10).toFloat(), (y - 10).toFloat(), (x + 10).toFloat(), (y + 10).toFloat(), Path.Direction.CW)
             val eraserRegion = Region()
