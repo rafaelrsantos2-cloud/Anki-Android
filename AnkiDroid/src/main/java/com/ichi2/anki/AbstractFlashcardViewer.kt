@@ -512,6 +512,32 @@ abstract class AbstractFlashcardViewer :
     private var rafaelRolagemAcumulada = 0
     private var rafaelContagemEstavaVisivel = false
 
+    /** AnkiDroid Rafael: com a lousa ligada, na pergunta, sobra espaco em branco para rolar e escrever a resposta */
+    protected open fun rafaelQuerEspacoParaEscrever(): Boolean = false
+
+    /** Poe (ou tira) uma tela de espaco em branco no fim do card */
+    protected fun rafaelAplicarEspacoParaEscrever() {
+        val quer = rafaelQuerEspacoParaEscrever()
+        webView?.evaluateJavascript(
+            """
+            (function () {
+                var e = document.getElementById('rafael-espaco');
+                if ($quer) {
+                    if (!e) {
+                        e = document.createElement('div');
+                        e.id = 'rafael-espaco';
+                        e.style.cssText = 'height:100vh;width:1px;pointer-events:none';
+                        document.body.appendChild(e);
+                    }
+                } else if (e) {
+                    e.parentNode.removeChild(e);
+                }
+            })();
+            """.trimIndent(),
+            null,
+        )
+    }
+
     /** AnkiDroid Rafael: o card rolou; a tela de revisao leva os riscos da lousa junto */
     protected open fun rafaelRolou(vert: Int) {}
 
@@ -3015,6 +3041,7 @@ abstract class AbstractFlashcardViewer :
             // AnkiDroid Rafael: card novo (ou virada do card) comeca com a barra de cima a mostra
             rafaelEsconderBarraDeCima(false)
             rafaelRolou(view.scrollY)
+            rafaelAplicarEspacoParaEscrever()
             // AnkiDroid Rafael: torna clicavel a linha do cid (elemento #cidself dos modelos de card)
             view.evaluateJavascript(
                 """

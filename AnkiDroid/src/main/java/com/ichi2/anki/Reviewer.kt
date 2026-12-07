@@ -1411,7 +1411,10 @@ open class Reviewer :
             colorPalette.visibility = View.GONE
         }
         refreshActionBar()
+        rafaelAplicarEspacoParaEscrever()
     }
+
+    override fun rafaelQuerEspacoParaEscrever(): Boolean = prefWhiteboard && !isDisplayingAnswer
 
     public override fun toggleEraser() {
         val whiteboardIsShownAndHasStrokes = showWhiteboard && whiteboard?.undoEmpty() == false
