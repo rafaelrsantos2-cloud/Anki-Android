@@ -59,7 +59,7 @@ class AppPermissions(
         val allowed =
             context
                 .sharedPrefs()
-                .getBoolean(context.getString(R.string.pref_allow_card_external_launch_key), false)
+                .getBoolean(context.getString(R.string.pref_allow_card_external_launch_key), true) // AnkiDroid Rafael: os cards sao dele, links liberados por padrao
         if (!allowed) notifyLaunchDenied()
         return allowed
     }
