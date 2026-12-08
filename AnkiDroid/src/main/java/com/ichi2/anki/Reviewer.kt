@@ -1198,13 +1198,13 @@ open class Reviewer :
         // Load the first card and start reviewing. Uses the answer card
         // task to load a card, but since we send null
         // as the card to answer, no card will be answered.
-        prefWhiteboard = MetaDB.getWhiteboardState(this, parentDid)
+        // AnkiDroid Rafael: lousa e modo estilete ligados por regra, em todos os baralhos;
+        // os botoes so servem para desligar (e a escolha vale ate ele religar)
+        prefWhiteboard = !sharedPrefs().getBoolean("rafaelLousaDesligada", false)
         if (prefWhiteboard) {
-            // DEFECT: Slight inefficiency here, as we set the database using these methods
-            val whiteboardVisibility = MetaDB.getWhiteboardVisibility(this, parentDid)
             setWhiteboardEnabledState(true)
-            setWhiteboardVisibility(whiteboardVisibility)
-            toggleStylus = MetaDB.getWhiteboardStylusState(this, parentDid)
+            setWhiteboardVisibility(true)
+            toggleStylus = !sharedPrefs().getBoolean("rafaelEstileteDesligado", false)
             whiteboard!!.toggleStylus = toggleStylus
         }
 
@@ -1356,6 +1356,7 @@ open class Reviewer :
                 toggleStylus = !toggleStylus
                 whiteboard!!.toggleStylus = toggleStylus
                 MetaDB.storeWhiteboardStylusState(this, parentDid, toggleStylus)
+                sharedPrefs().edit().putBoolean("rafaelEstileteDesligado", !toggleStylus).apply()
                 refreshActionBar()
             }
             R.id.action_toggle_whiteboard -> {
@@ -1407,6 +1408,12 @@ open class Reviewer :
         // on the enabled status
         setWhiteboardEnabledState(prefWhiteboard)
         setWhiteboardVisibility(prefWhiteboard)
+        sharedPrefs().edit().putBoolean("rafaelLousaDesligada", !prefWhiteboard).apply()
+        if (prefWhiteboard) {
+            // religou a lousa: volta com o modo estilete (caneta escreve, dedo rola)
+            toggleStylus = !sharedPrefs().getBoolean("rafaelEstileteDesligado", false)
+            whiteboard?.toggleStylus = toggleStylus
+        }
         if (!prefWhiteboard) {
             colorPalette.visibility = View.GONE
         }
