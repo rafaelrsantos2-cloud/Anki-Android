@@ -1348,8 +1348,9 @@ open class Reviewer :
                 refreshActionBar()
             }
             R.id.action_toggle_eraser -> { // toggle eraser mode
-                Timber.i("Reviewer:: Eraser button pressed")
-                toggleEraser()
+                // AnkiDroid Rafael: no lugar da borracha (a S Pen ja tem a dela), apaga tudo da lousa
+                Timber.i("Reviewer:: Apagar tudo da lousa (botao da borracha)")
+                clearWhiteboard()
             }
             R.id.action_toggle_stylus -> { // toggle stylus mode
                 Timber.i("Reviewer:: Stylus set to %b", !toggleStylus)
@@ -1825,7 +1826,7 @@ open class Reviewer :
             val whiteboardIcon = ContextCompat.getDrawable(applicationContext, R.drawable.ic_gesture_white)!!.mutate()
             val stylusIcon = ContextCompat.getDrawable(this, R.drawable.ic_gesture_stylus)!!.mutate()
             val whiteboardColorPaletteIcon = ContextCompat.getDrawable(applicationContext, R.drawable.ic_color_lens_white_24dp)!!.mutate()
-            val eraserIcon = ContextCompat.getDrawable(applicationContext, R.drawable.ic_eraser)!!.mutate()
+            val eraserIcon = ContextCompat.getDrawable(applicationContext, R.drawable.ic_clear_white)!!.mutate()
             if (showWhiteboard) {
                 // "hide whiteboard" icon
                 whiteboardIcon.alpha = Themes.ALPHA_ICON_ENABLED_LIGHT
@@ -1834,11 +1835,7 @@ open class Reviewer :
                 whiteboardColorPaletteIcon.alpha = Themes.ALPHA_ICON_ENABLED_LIGHT
                 // eraser icon
                 toggleEraserIcon.icon = eraserIcon
-                if (isEraserMode) {
-                    toggleEraserIcon.setTitle(R.string.disable_eraser)
-                } else { // default
-                    toggleEraserIcon.setTitle(R.string.enable_eraser)
-                }
+                toggleEraserIcon.setTitle(R.string.clear_whiteboard)
                 // whiteboard editor icon
                 changePenColorIcon.icon = whiteboardColorPaletteIcon
                 if (toggleStylus) {
