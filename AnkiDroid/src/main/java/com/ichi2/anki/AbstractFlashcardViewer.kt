@@ -579,6 +579,91 @@ abstract class AbstractFlashcardViewer :
     /** AnkiDroid Rafael: botao de sincronizar da barra lateral (nulo com a barra em cima ou embaixo) */
     protected var rafaelBotaoSincronizarLateral: android.widget.ImageView? = null
 
+    // region AnkiDroid Rafael: barra de respostas flutuante (float_v = em pe, float_h = deitada)
+
+    /** barra de respostas em coluna (lateral ou flutuante em pe): os botoes mostram so os numeros */
+    protected val rafaelBarraVertical: Boolean
+        get() = answerButtonsPosition == "right" || answerButtonsPosition == "left" || answerButtonsPosition == "float_v"
+
+    private var rafaelFlutArrastando = false
+    private var rafaelFlutMoveu = false
+    private var rafaelFlutToqueX = 0f
+    private var rafaelFlutToqueY = 0f
+    private var rafaelFlutTx0 = 0f
+    private var rafaelFlutTy0 = 0f
+    private var rafaelFlutUltimoToque = 0L
+
+    private fun rafaelFlutLimites(area: View): Pair<Float, Float> {
+        val pai = area.parent as? View ?: return 0f to 0f
+        val maxX = (pai.width - area.left - area.width).coerceAtLeast(0).toFloat()
+        val maxY = (pai.height - area.top - area.height).coerceAtLeast(0).toFloat()
+        return maxX to maxY
+    }
+
+    /** poe a barra flutuante onde ela ficou da ultima vez (guardado como fracao do espaco livre) */
+    protected fun rafaelAplicarFlutuante(area: View) {
+        if (rafaelFlutArrastando) return
+        val (maxX, maxY) = rafaelFlutLimites(area)
+        val emPe = answerButtonsPosition == "float_v"
+        val prefs = sharedPrefs()
+        val fx = prefs.getFloat("rafaelFlut_${answerButtonsPosition}_x", if (emPe) 1f else 0.5f).coerceIn(0f, 1f)
+        val fy = prefs.getFloat("rafaelFlut_${answerButtonsPosition}_y", if (emPe) 0.35f else 1f).coerceIn(0f, 1f)
+        area.translationX = fx * maxX
+        area.translationY = fy * maxY
+    }
+
+    /** alca da barra flutuante: arrastar move para qualquer lugar; dois toques trocam em pe/deitada */
+    protected fun rafaelArrastarFlutuante(
+        area: View,
+        evento: MotionEvent,
+    ): Boolean {
+        val densidade = resources.displayMetrics.density
+        when (evento.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                rafaelFlutArrastando = true
+                rafaelFlutMoveu = false
+                rafaelFlutToqueX = evento.rawX
+                rafaelFlutToqueY = evento.rawY
+                rafaelFlutTx0 = area.translationX
+                rafaelFlutTy0 = area.translationY
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val dx = evento.rawX - rafaelFlutToqueX
+                val dy = evento.rawY - rafaelFlutToqueY
+                if (kotlin.math.abs(dx) > 8 * densidade || kotlin.math.abs(dy) > 8 * densidade) rafaelFlutMoveu = true
+                if (rafaelFlutMoveu) {
+                    val (maxX, maxY) = rafaelFlutLimites(area)
+                    area.translationX = (rafaelFlutTx0 + dx).coerceIn(0f, maxX)
+                    area.translationY = (rafaelFlutTy0 + dy).coerceIn(0f, maxY)
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                rafaelFlutArrastando = false
+                if (rafaelFlutMoveu) {
+                    val (maxX, maxY) = rafaelFlutLimites(area)
+                    sharedPrefs()
+                        .edit()
+                        .putFloat("rafaelFlut_${answerButtonsPosition}_x", if (maxX > 0) area.translationX / maxX else 0f)
+                        .putFloat("rafaelFlut_${answerButtonsPosition}_y", if (maxY > 0) area.translationY / maxY else 0f)
+                        .apply()
+                } else if (evento.actionMasked == MotionEvent.ACTION_UP) {
+                    val agora = SystemClock.uptimeMillis()
+                    if (agora - rafaelFlutUltimoToque < 400) {
+                        rafaelFlutUltimoToque = 0L
+                        val nova = if (answerButtonsPosition == "float_v") "float_h" else "float_v"
+                        sharedPrefs().edit().putString(getString(R.string.answer_buttons_position_preference), nova).apply()
+                        recreate()
+                    } else {
+                        rafaelFlutUltimoToque = agora
+                    }
+                }
+            }
+        }
+        return true
+    }
+
+    // endregion
+
     /** AnkiDroid Rafael: botao "corrigir este card" da barra lateral; a tela de revisao implementa */
     protected open fun rafaelCorrigirPeloBotao() {
         // intentionally blank
@@ -1125,21 +1210,27 @@ abstract class AbstractFlashcardViewer :
                 answerAreaParams.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM)
             }
 
-            "right", "left" -> {
+            "right", "left", "float_v" -> {
                 // AnkiDroid Rafael: barra de respostas vertical na lateral direita ou esquerda
+                // (float_v: a mesma coluna, mas solta por cima do card e arrastavel para qualquer lugar)
                 val naEsquerda = answerButtonsPosition == "left"
+                val flutuante = answerButtonsPosition == "float_v"
                 val aoLadoDaBarra = if (naEsquerda) RelativeLayout.END_OF else RelativeLayout.START_OF
-                whiteboardContainerParams.addRule(aoLadoDaBarra, R.id.bottom_area_layout)
+                if (!flutuante) whiteboardContainerParams.addRule(aoLadoDaBarra, R.id.bottom_area_layout)
                 whiteboardContainerParams.addRule(RelativeLayout.BELOW, R.id.mic_tool_bar_layer)
-                flashcardContainerParams.addRule(aoLadoDaBarra, R.id.bottom_area_layout)
+                if (!flutuante) flashcardContainerParams.addRule(aoLadoDaBarra, R.id.bottom_area_layout)
                 flashcardContainerParams.addRule(RelativeLayout.BELOW, R.id.mic_tool_bar_layer)
-                touchLayerContainerParams.addRule(aoLadoDaBarra, R.id.bottom_area_layout)
+                if (!flutuante) touchLayerContainerParams.addRule(aoLadoDaBarra, R.id.bottom_area_layout)
                 touchLayerContainerParams.addRule(RelativeLayout.BELOW, R.id.mic_tool_bar_layer)
-                answerAreaParams.addRule(if (naEsquerda) RelativeLayout.ALIGN_PARENT_START else RelativeLayout.ALIGN_PARENT_END)
+                answerAreaParams.addRule(if (naEsquerda || flutuante) RelativeLayout.ALIGN_PARENT_START else RelativeLayout.ALIGN_PARENT_END)
                 answerAreaParams.addRule(RelativeLayout.BELOW, R.id.mic_tool_bar_layer)
                 // largura escolhida arrastando a alca para os lados (gravada em dp)
                 answerAreaParams.width = (sharedPrefs().getFloat("rafaelBarraLateralLargura", 30f).coerceIn(24f, 140f) * resources.displayMetrics.density).toInt()
-                answerAreaParams.height = ViewGroup.LayoutParams.MATCH_PARENT
+                answerAreaParams.height = if (flutuante) ViewGroup.LayoutParams.WRAP_CONTENT else ViewGroup.LayoutParams.MATCH_PARENT
+                if (flutuante) {
+                    answerArea.elevation = 12 * resources.displayMetrics.density
+                    answerArea.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> answerArea.post { rafaelAplicarFlutuante(answerArea) } }
+                }
                 // os botoes ocupam so o meio da coluna (4 x 76dp), ao alcance do polegar
                 // a posicao vertical do bloco e dada pelo espaco acima dele (ver aplicarPosicao)
                 answerArea.gravity = android.view.Gravity.TOP
@@ -1268,6 +1359,10 @@ abstract class AbstractFlashcardViewer :
                 // 0 = encostado em cima, 1 = encostado embaixo; padrao um pouco acima do centro
                 fun aplicarPosicao() {
                     if (arrastando) return
+                    if (flutuante) {
+                        moverPara(0)
+                        return
+                    }
                     val fracao = prefsBarra.getFloat("rafaelBarraLateralPosicao", 0.35f).coerceIn(0f, 1f)
                     moverPara((espacoLivre() * fracao).toInt())
                 }
@@ -1281,6 +1376,8 @@ abstract class AbstractFlashcardViewer :
                 var eixo = 0 // 0 = ainda nao decidido, 1 = vertical, 2 = horizontal
                 val limiar = 10 * densidade
                 alca.setOnTouchListener { _, evento ->
+                    // flutuante: a alca arrasta a barra inteira para qualquer lado; dois toques trocam vertical/horizontal
+                    if (flutuante) return@setOnTouchListener rafaelArrastarFlutuante(answerArea, evento)
                     when (evento.actionMasked) {
                         android.view.MotionEvent.ACTION_DOWN -> {
                             arrastando = true
@@ -1383,6 +1480,40 @@ abstract class AbstractFlashcardViewer :
                     gravity = android.view.Gravity.CENTER
                     setPadding(margemLateral, paddingTop, margemLateral, paddingBottom)
                 }            }
+
+            "float_h" -> {
+                // AnkiDroid Rafael: barra de respostas deitada, solta por cima do card e arrastavel para qualquer lugar
+                whiteboardContainerParams.addRule(RelativeLayout.BELOW, R.id.mic_tool_bar_layer)
+                flashcardContainerParams.addRule(RelativeLayout.BELOW, R.id.mic_tool_bar_layer)
+                touchLayerContainerParams.addRule(RelativeLayout.BELOW, R.id.mic_tool_bar_layer)
+                answerAreaParams.addRule(RelativeLayout.ALIGN_PARENT_START)
+                answerAreaParams.addRule(RelativeLayout.BELOW, R.id.mic_tool_bar_layer)
+                answerAreaParams.width = (resources.displayMetrics.widthPixels * 0.94f).toInt()
+                answerAreaParams.height = ViewGroup.LayoutParams.WRAP_CONTENT
+                val densidade = resources.displayMetrics.density
+                answerArea.elevation = 12 * densidade
+                val alca =
+                    android.widget.TextView(this).apply {
+                        text = "\u2261"
+                        gravity = android.view.Gravity.CENTER
+                        setTextColor(android.graphics.Color.WHITE)
+                        setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 16f)
+                        setBackgroundColor(
+                            com.google.android.material.color.MaterialColors
+                                .getColor(this@AbstractFlashcardViewer, R.attr.showAnswerColor, 0),
+                        )
+                        contentDescription = "Mover a barra de respostas"
+                        setOnTouchListener { _, evento -> rafaelArrastarFlutuante(answerArea, evento) }
+                    }
+                answerArea.addView(
+                    alca,
+                    answerArea.indexOfChild(findViewById<View>(R.id.answer_options_layout)),
+                    LinearLayout
+                        .LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (26 * densidade).toInt())
+                        .apply { bottomMargin = (2 * densidade).toInt() },
+                )
+                answerArea.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> answerArea.post { rafaelAplicarFlutuante(answerArea) } }
+            }
 
             else -> Timber.w("Unknown answerButtonsPosition: %s", answerButtonsPosition)
         }
