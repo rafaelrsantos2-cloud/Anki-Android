@@ -592,6 +592,24 @@ abstract class AbstractFlashcardViewer :
     private var rafaelFlutTx0 = 0f
     private var rafaelFlutTy0 = 0f
     private var rafaelFlutUltimoToque = 0L
+    private var rafaelFlutInicioToque = 0L
+
+    /** opacidade da barra flutuante (padrao 70%); escolhida segurando a alca */
+    protected fun rafaelOpacidadeFlutuante(): Float = sharedPrefs().getFloat("rafaelFlutOpacidade", 0.7f).coerceIn(0.2f, 1f)
+
+    private fun rafaelEscolherOpacidade(area: View) {
+        val valores = floatArrayOf(1f, 0.85f, 0.7f, 0.55f, 0.4f)
+        val nomes = arrayOf<CharSequence>("100%", "85%", "70%", "55%", "40%")
+        val atual = valores.indexOfFirst { kotlin.math.abs(it - rafaelOpacidadeFlutuante()) < 0.01f }
+        androidx.appcompat.app.AlertDialog
+            .Builder(this)
+            .setTitle("Opacidade da barra")
+            .setSingleChoiceItems(nomes, atual) { dialogo, qual ->
+                sharedPrefs().edit().putFloat("rafaelFlutOpacidade", valores[qual]).apply()
+                area.alpha = valores[qual]
+                dialogo.dismiss()
+            }.show()
+    }
 
     private fun rafaelFlutLimites(area: View): Pair<Float, Float> {
         val pai = area.parent as? View ?: return 0f to 0f
@@ -622,6 +640,7 @@ abstract class AbstractFlashcardViewer :
             MotionEvent.ACTION_DOWN -> {
                 rafaelFlutArrastando = true
                 rafaelFlutMoveu = false
+                rafaelFlutInicioToque = SystemClock.uptimeMillis()
                 rafaelFlutToqueX = evento.rawX
                 rafaelFlutToqueY = evento.rawY
                 rafaelFlutTx0 = area.translationX
@@ -646,6 +665,10 @@ abstract class AbstractFlashcardViewer :
                         .putFloat("rafaelFlut_${answerButtonsPosition}_x", if (maxX > 0) area.translationX / maxX else 0f)
                         .putFloat("rafaelFlut_${answerButtonsPosition}_y", if (maxY > 0) area.translationY / maxY else 0f)
                         .apply()
+                } else if (evento.actionMasked == MotionEvent.ACTION_UP && SystemClock.uptimeMillis() - rafaelFlutInicioToque > 500) {
+                    // segurou a alca sem arrastar: escolher a opacidade
+                    rafaelFlutUltimoToque = 0L
+                    rafaelEscolherOpacidade(area)
                 } else if (evento.actionMasked == MotionEvent.ACTION_UP) {
                     val agora = SystemClock.uptimeMillis()
                     if (agora - rafaelFlutUltimoToque < 400) {
@@ -1229,6 +1252,7 @@ abstract class AbstractFlashcardViewer :
                 answerAreaParams.height = if (flutuante) ViewGroup.LayoutParams.WRAP_CONTENT else ViewGroup.LayoutParams.MATCH_PARENT
                 if (flutuante) {
                     answerArea.elevation = 12 * resources.displayMetrics.density
+                    answerArea.alpha = rafaelOpacidadeFlutuante()
                     answerArea.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> answerArea.post { rafaelAplicarFlutuante(answerArea) } }
                 }
                 // os botoes ocupam so o meio da coluna (4 x 76dp), ao alcance do polegar
@@ -1492,6 +1516,7 @@ abstract class AbstractFlashcardViewer :
                 answerAreaParams.height = ViewGroup.LayoutParams.WRAP_CONTENT
                 val densidade = resources.displayMetrics.density
                 answerArea.elevation = 12 * densidade
+                answerArea.alpha = rafaelOpacidadeFlutuante()
                 val alca =
                     android.widget.TextView(this).apply {
                         text = "\u2261"
@@ -1511,6 +1536,54 @@ abstract class AbstractFlashcardViewer :
                     LinearLayout
                         .LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (26 * densidade).toInt())
                         .apply { bottomMargin = (2 * densidade).toInt() },
+                )
+                // fileira de botoes abaixo das respostas: voltar, sincronizar, corrigir, apagar a lousa, ligar/desligar a lousa
+                val corBotao =
+                    com.google.android.material.color.MaterialColors
+                        .getColor(this@AbstractFlashcardViewer, R.attr.showAnswerColor, 0)
+
+                fun botaoFileira(
+                    icone: Int,
+                    descricao: String,
+                    aoTocar: () -> Unit,
+                ): android.widget.ImageView =
+                    android.widget.ImageView(this).apply {
+                        setImageResource(icone)
+                        setColorFilter(android.graphics.Color.WHITE)
+                        scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
+                        setBackgroundColor(corBotao)
+                        contentDescription = descricao
+                        val margem = (6 * densidade).toInt()
+                        setPadding(margem, margem, margem, margem)
+                        setOnClickListener { aoTocar() }
+                    }
+                val botaoSincronizar = botaoFileira(R.drawable.ic_sync, "Sincronizar") { rafaelSincronizarPeloBotao() }
+                rafaelBotaoSincronizarLateral = botaoSincronizar
+                val fileira =
+                    LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        for (botao in listOf(
+                            botaoFileira(R.drawable.ic_undo_white, "Desfazer") { executeCommand(ViewerCommand.UNDO) },
+                            botaoSincronizar,
+                            botaoFileira(R.drawable.ic_rafael_corrigir, "Corrigir este card") { rafaelCorrigirPeloBotao() },
+                            botaoFileira(R.drawable.ic_clear_white, "Apagar tudo da lousa") { clearWhiteboard() },
+                            botaoFileira(R.drawable.ic_enable_whiteboard, "Ligar ou desligar a lousa") { toggleWhiteboard() },
+                        )) {
+                            addView(
+                                botao,
+                                LinearLayout.LayoutParams(0, (40 * densidade).toInt(), 1f).apply {
+                                    marginStart = (2 * densidade).toInt()
+                                    marginEnd = (2 * densidade).toInt()
+                                },
+                            )
+                        }
+                    }
+                answerArea.addView(
+                    fileira,
+                    answerArea.indexOfChild(findViewById<View>(R.id.answer_options_layout)) + 1,
+                    LinearLayout
+                        .LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                        .apply { topMargin = (3 * densidade).toInt() },
                 )
                 answerArea.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> answerArea.post { rafaelAplicarFlutuante(answerArea) } }
             }
