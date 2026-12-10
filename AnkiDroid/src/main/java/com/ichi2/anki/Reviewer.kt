@@ -385,6 +385,48 @@ open class Reviewer :
 
     override fun rafaelCorrigirPeloBotao() = showCorrigirCardDialog()
 
+    // region AnkiDroid Rafael: os 10 ultimos cards respondidos ficam guardados para voltar mesmo depois de sincronizar
+
+    /** ultimos cards respondidos, do mais recente para o mais antigo (fica gravado, vale entre sessoes) */
+    private fun rafaelHistorico(): List<Long> =
+        sharedPrefs()
+            .getString("rafaelHistoricoCards", "")
+            .orEmpty()
+            .split(",")
+            .mapNotNull { it.toLongOrNull() }
+
+    private fun rafaelGuardarNoHistorico(cid: Long) {
+        val novo = (listOf(cid) + rafaelHistorico().filter { it != cid }).take(10)
+        sharedPrefs().edit().putString("rafaelHistoricoCards", novo.joinToString(",")).apply()
+    }
+
+    /**
+     * Voltar: com desfazer disponivel, desfaz como sempre. Depois de sincronizar o Anki apaga o desfazer;
+     * ai o voltar abre os ultimos cards no visualizador (arrastar para os lados passa entre eles).
+     */
+    override fun undo(): kotlinx.coroutines.Job {
+        if (!colIsOpenUnsafe() || getColUnsafe.undoAvailable() || rafaelHistorico().isEmpty()) return super.undo()
+        return launchCatchingTask {
+            val existentes = withCol { rafaelHistorico().filter { id -> runCatching { getCard(id) }.isSuccess } }
+            if (existentes.isEmpty()) {
+                showSnackbar("Nada para voltar", Snackbar.LENGTH_SHORT)
+                return@launchCatchingTask
+            }
+            // do mais antigo ao mais recente, abrindo no mais recente
+            val ordem = existentes.reversed()
+            showSnackbar("Depois da sincroniza\u00e7\u00e3o n\u00e3o d\u00e1 para desfazer: abrindo os \u00faltimos cards", Snackbar.LENGTH_SHORT)
+            startActivity(
+                com.ichi2.anki.previewer.PreviewerFragment.getIntent(
+                    this@Reviewer,
+                    com.ichi2.anki.browser.IdsFile(cacheDir, ordem),
+                    ordem.size - 1,
+                ),
+            )
+        }
+    }
+
+    // endregion
+
     override fun rafaelAssuntoPeloBotao() = rafaelAbrirAssunto()
 
     private fun rafaelSincronizarNaRevisao(
@@ -1750,7 +1792,7 @@ open class Reviewer :
             undoEnabled = true
         } else {
             undoIconId = R.drawable.ic_undo_white
-            undoEnabled = colIsOpenUnsafe() && getColUnsafe.undoAvailable()
+            undoEnabled = colIsOpenUnsafe() && (getColUnsafe.undoAvailable() || rafaelHistorico().isNotEmpty())
             this.isEraserMode = false
         }
         val alphaUndo = Themes.ALPHA_ICON_ENABLED_LIGHT
@@ -2147,6 +2189,7 @@ open class Reviewer :
             }
         }.also {
             previousCardId = cardId
+            rafaelGuardarNoHistorico(cardId)
             if (rating == Rating.AGAIN && wasLeech) {
                 state.topCard.load(getColUnsafe)
                 val leechMessage: String =
