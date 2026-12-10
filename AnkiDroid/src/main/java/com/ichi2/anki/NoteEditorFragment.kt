@@ -2206,12 +2206,7 @@ window.addEventListener('load',altura);
                 val campos = fieldsLayoutContainer ?: return@post
                 val original = rafaelRecuoOriginal ?: campos.paddingLeft.also { rafaelRecuoOriginal = it }
                 val coluna = (barra as? android.view.ViewGroup)?.getChildAt(0)?.width ?: barra.width
-                campos.setPadding(
-                    coluna + original + (4 * resources.displayMetrics.density).toInt(),
-                    campos.paddingTop,
-                    campos.paddingRight,
-                    campos.paddingBottom,
-                )
+                campos.setPadding(coluna + original + (4 * resources.displayMetrics.density).toInt(), campos.paddingTop, campos.paddingRight, campos.paddingBottom)
             }
         } else {
             fieldsLayoutContainer?.let { campos ->

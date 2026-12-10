@@ -578,86 +578,8 @@ open class Reviewer :
         return true
     }
 
-    // region AnkiDroid Rafael: controle de rolagem / mouse percorre as caixas recolhiveis do card
-
-    private var rafaelModoControle = false
-    private val rafaelEntradasVistas = HashSet<String>()
-
-    /** registra no relatorio (uma vez por tipo) o que o controle manda, para ajustar se precisar */
-    private fun rafaelAnotarEntrada(descricao: String) {
-        if (rafaelEntradasVistas.size < 40 && rafaelEntradasVistas.add(descricao)) RafaelRelatorio.registrar("Entrada: $descricao")
-    }
-
-    private fun rafaelFonte(ev: android.view.InputEvent): String {
-        val d = ev.device
-        return "${d?.name ?: "?"} fonte=0x${Integer.toHexString(ev.source)}"
-    }
-
-    override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {
-        if (ev.actionMasked == MotionEvent.ACTION_SCROLL) {
-            val v = ev.getAxisValue(MotionEvent.AXIS_VSCROLL)
-            rafaelAnotarEntrada("rolagem ${rafaelFonte(ev)}")
-            if (v != 0f && rafaelTrava == null) {
-                rafaelModoControle = true
-                rafaelJs("window.rafaelFocoMover&&window.rafaelFocoMover(${if (v < 0) 1 else -1})")
-                return true
-            }
-        }
-        return super.dispatchGenericMotionEvent(ev)
-    }
-
-    private fun rafaelTeclaDoControle(event: KeyEvent): Boolean {
-        val descer =
-            event.keyCode in
-                intArrayOf(KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_PAGE_DOWN, KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_DPAD_RIGHT)
-        val subir =
-            event.keyCode in
-                intArrayOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_DPAD_LEFT)
-        val clicar =
-            rafaelModoControle &&
-                event.keyCode in
-                intArrayOf(
-                    KeyEvent.KEYCODE_ENTER,
-                    KeyEvent.KEYCODE_DPAD_CENTER,
-                    KeyEvent.KEYCODE_SPACE,
-                    KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
-                    KeyEvent.KEYCODE_HEADSETHOOK,
-                    KeyEvent.KEYCODE_NUMPAD_ENTER,
-                )
-        if (!descer && !subir && !clicar) return false
-        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-            when {
-                descer -> {
-                    rafaelModoControle = true
-                    rafaelJs("window.rafaelFocoMover&&window.rafaelFocoMover(1)")
-                }
-                subir -> {
-                    rafaelModoControle = true
-                    rafaelJs("window.rafaelFocoMover&&window.rafaelFocoMover(-1)")
-                }
-                else -> rafaelJs("window.rafaelFocoAlternar&&window.rafaelFocoAlternar()")
-            }
-        }
-        return true
-    }
-
-    override fun rafaelControleMover(dir: Int) {
-        rafaelModoControle = true
-        super.rafaelControleMover(dir)
-    }
-
-    // endregion
-
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         val acao = ev.actionMasked
-        if (!ev.isFromSource(android.view.InputDevice.SOURCE_TOUCHSCREEN) && acao == MotionEvent.ACTION_DOWN) {
-            rafaelAnotarEntrada("toque ${rafaelFonte(ev)} botoes=${ev.buttonState}")
-        }
-        // clique de mouse/controle depois de rolar: abre ou fecha a caixa marcada, sem precisar mirar
-        if (rafaelModoControle && rafaelTrava == null && ev.isFromSource(android.view.InputDevice.SOURCE_MOUSE)) {
-            if (acao == MotionEvent.ACTION_DOWN) rafaelJs("window.rafaelFocoAlternar&&window.rafaelFocoAlternar()")
-            return true
-        }
         if (rafaelEngolirGesto && acao != MotionEvent.ACTION_DOWN) {
             if (acao == MotionEvent.ACTION_UP || acao == MotionEvent.ACTION_CANCEL) rafaelEngolirGesto = false
             return true
@@ -673,8 +595,6 @@ open class Reviewer :
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.keyCode == KeyEvent.KEYCODE_BACK) return super.dispatchKeyEvent(event)
-        if (event.action == KeyEvent.ACTION_DOWN) rafaelAnotarEntrada("tecla ${KeyEvent.keyCodeToString(event.keyCode)} ${rafaelFonte(event)}")
-        if (rafaelTrava == null && rafaelTeclaDoControle(event)) return true
         if (rafaelBastaoConferindo || rafaelTrava != null) return true
         if (event.action == KeyEvent.ACTION_DOWN && rafaelPrecisaConferir()) return true
         return super.dispatchKeyEvent(event)
@@ -2500,9 +2420,7 @@ open class Reviewer :
                 return true
             }
             ViewerCommand.USER_ACTION_9 -> {
-                // AnkiDroid Rafael: "Abrir/fechar caixa" (controle): abre ou fecha a caixa recolhivel marcada
-                rafaelModoControle = true
-                rafaelJs("window.rafaelFocoAlternar&&window.rafaelFocoAlternar()")
+                userAction(9)
                 return true
             }
             else -> return super.executeCommand(which, fromGesture)
