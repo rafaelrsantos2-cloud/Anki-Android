@@ -687,6 +687,15 @@ abstract class AbstractFlashcardViewer :
 
     // endregion
 
+    /** desce (1) ou sobe (-1) parando nas caixas recolhiveis; sem o script no card, rola meia pagina como antes */
+    protected open fun rafaelControleMover(dir: Int) {
+        webView?.evaluateJavascript("(function(){if(window.rafaelFocoMover){window.rafaelFocoMover($dir);return 1}return 0})()") { r ->
+            if (r != "1") {
+                if (dir > 0) onPageDown() else onPageUp()
+            }
+        }
+    }
+
     /** AnkiDroid Rafael: roda um comando no card (usado pelo controle de rolagem) */
     protected fun rafaelJs(js: String) {
         webView?.evaluateJavascript(js, null)
@@ -2301,12 +2310,13 @@ abstract class AbstractFlashcardViewer :
             }
 
             ViewerCommand.PAGE_UP -> {
-                onPageUp()
+                // AnkiDroid Rafael: subir/descer pagina (gestos e controle) param em cada caixa recolhivel
+                rafaelControleMover(-1)
                 true
             }
 
             ViewerCommand.PAGE_DOWN -> {
-                onPageDown()
+                rafaelControleMover(1)
                 true
             }
 

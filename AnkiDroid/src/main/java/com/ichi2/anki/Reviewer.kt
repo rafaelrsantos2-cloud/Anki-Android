@@ -641,6 +641,11 @@ open class Reviewer :
         return true
     }
 
+    override fun rafaelControleMover(dir: Int) {
+        rafaelModoControle = true
+        super.rafaelControleMover(dir)
+    }
+
     // endregion
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
@@ -2495,7 +2500,9 @@ open class Reviewer :
                 return true
             }
             ViewerCommand.USER_ACTION_9 -> {
-                userAction(9)
+                // AnkiDroid Rafael: "Abrir/fechar caixa" (controle): abre ou fecha a caixa recolhivel marcada
+                rafaelModoControle = true
+                rafaelJs("window.rafaelFocoAlternar&&window.rafaelFocoAlternar()")
                 return true
             }
             else -> return super.executeCommand(which, fromGesture)
