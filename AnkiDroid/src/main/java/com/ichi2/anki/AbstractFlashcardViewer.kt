@@ -687,6 +687,11 @@ abstract class AbstractFlashcardViewer :
 
     // endregion
 
+    /** AnkiDroid Rafael: roda um comando no card (usado pelo controle de rolagem) */
+    protected fun rafaelJs(js: String) {
+        webView?.evaluateJavascript(js, null)
+    }
+
     /** AnkiDroid Rafael: botao "assunto do card" (tag tema::) da barra lateral; a tela de revisao implementa */
     protected open fun rafaelAssuntoPeloBotao() {
         // intentionally blank
@@ -3249,8 +3254,8 @@ abstract class AbstractFlashcardViewer :
             // onPageFinished will be called multiple times if the WebView redirects by setting window.location.href
             onPageFinishedCallback?.onPageFinished(view)
             view.loadUrl("javascript:onPageFinished();")
-            // AnkiDroid Rafael: com mouse/controle de rolagem, a caixa recolhivel mais perto do meio da tela fica marcada
-            // enquanto rola; um clique do mouse fora de link abre ou fecha a caixa marcada (sem precisar mirar nela)
+            // AnkiDroid Rafael: controle de rolagem/mouse: a rolagem desce a tela parando em cada caixa recolhivel (marcada em azul)
+            // e o clique abre ou fecha a caixa marcada; a tela de revisao chama rafaelFocoMover/rafaelFocoAlternar
             view.evaluateJavascript(
                 """
                 (function () {
@@ -3259,42 +3264,50 @@ abstract class AbstractFlashcardViewer :
                     var estilo = document.createElement('style');
                     estilo.textContent = 'summary.rafael-foco{outline:3px solid #4fc3f7;outline-offset:3px;border-radius:6px}';
                     (document.head || document.documentElement).appendChild(estilo);
-                    var ligado = false, atual = null;
-                    function escolher() {
-                        if (!ligado) { return; }
-                        var alvo = window.innerHeight * 0.4, melhor = null, dist = 1e9;
-                        var lista = document.querySelectorAll('summary');
-                        for (var i = 0; i < lista.length; i++) {
-                            var r = lista[i].getBoundingClientRect();
-                            if (r.height <= 0 || r.bottom < 0 || r.top > window.innerHeight) { continue; }
-                            var d = Math.abs(r.top - alvo);
-                            if (d < dist) { dist = d; melhor = lista[i]; }
-                        }
-                        if (melhor !== atual) {
-                            if (atual) { atual.classList.remove('rafael-foco'); }
-                            atual = melhor;
-                            if (atual) { atual.classList.add('rafael-foco'); }
-                        }
+                    var atual = null;
+                    function visiveis() {
+                        return Array.prototype.filter.call(document.querySelectorAll('summary'), function (s) {
+                            return s.getClientRects().length > 0;
+                        });
                     }
-                    window.addEventListener('wheel', function () { ligado = true; setTimeout(escolher, 60); }, { passive: true });
-                    window.addEventListener('scroll', function () { escolher(); }, { passive: true });
-                    document.addEventListener('click', function (e) {
-                        if (e.pointerType !== 'mouse') { return; }
-                        var t = e.target;
-                        if (t && t.closest && t.closest('a,button,input,textarea,select')) { return; }
-                        if (t && t.closest && t.closest('summary')) { return; }
-                        ligado = true;
-                        if (!atual) { escolher(); }
-                        if (!atual) { return; }
+                    function irPara(s) {
+                        var y = s.getBoundingClientRect().top + window.scrollY - window.innerHeight * 0.2;
+                        window.scrollTo({ top: Math.max(0, y), behavior: 'smooth' });
+                    }
+                    function marcar(s) {
+                        if (atual) { atual.classList.remove('rafael-foco'); }
+                        atual = s;
+                        if (s) { s.classList.add('rafael-foco'); irPara(s); }
+                    }
+                    function rolar(dir) { window.scrollBy({ top: dir * window.innerHeight * 0.6, behavior: 'smooth' }); }
+                    // controle/rodinha: desce a tela parando em cada caixa; texto comprido entre caixas e rolado aos poucos
+                    window.rafaelFocoMover = function (dir) {
+                        var l = visiveis();
+                        if (!l.length) { rolar(dir); return; }
+                        var i = atual ? l.indexOf(atual) : -1;
+                        var prox = null;
+                        if (i < 0) {
+                            for (var k = 0; k < l.length; k++) {
+                                var idx = dir > 0 ? k : l.length - 1 - k;
+                                var r = l[idx].getBoundingClientRect();
+                                if (dir > 0 ? r.top >= 0 : r.top < window.innerHeight) { prox = l[idx]; break; }
+                            }
+                        } else {
+                            prox = l[i + dir] || null;
+                        }
+                        if (!prox) { rolar(dir); return; }
+                        var rp = prox.getBoundingClientRect();
+                        if (dir > 0 && rp.top > window.innerHeight * 0.85) { rolar(1); return; }
+                        if (dir < 0 && rp.top < -window.innerHeight * 0.6) { rolar(-1); return; }
+                        marcar(prox);
+                    };
+                    // clique do controle: abre ou fecha a caixa marcada
+                    window.rafaelFocoAlternar = function () {
+                        if (!atual) { window.rafaelFocoMover(1); return; }
                         var caixa = atual.parentElement;
-                        if (!caixa || caixa.tagName !== 'DETAILS') { return; }
-                        e.preventDefault();
-                        e.stopPropagation();
-                        caixa.open = !caixa.open;
-                        setTimeout(escolher, 60);
-                    }, true);
-                })();
-                """.trimIndent(),
+                        if (caixa && caixa.tagName === 'DETAILS') { caixa.open = !caixa.open; irPara(atual); }
+                    };
+                })();                """.trimIndent(),
                 null,
             )
             // AnkiDroid Rafael: card novo (ou virada do card) comeca com a barra de cima a mostra
