@@ -3249,6 +3249,54 @@ abstract class AbstractFlashcardViewer :
             // onPageFinished will be called multiple times if the WebView redirects by setting window.location.href
             onPageFinishedCallback?.onPageFinished(view)
             view.loadUrl("javascript:onPageFinished();")
+            // AnkiDroid Rafael: com mouse/controle de rolagem, a caixa recolhivel mais perto do meio da tela fica marcada
+            // enquanto rola; um clique do mouse fora de link abre ou fecha a caixa marcada (sem precisar mirar nela)
+            view.evaluateJavascript(
+                """
+                (function () {
+                    if (window.__rafaelFoco) { return; }
+                    window.__rafaelFoco = true;
+                    var estilo = document.createElement('style');
+                    estilo.textContent = 'summary.rafael-foco{outline:3px solid #4fc3f7;outline-offset:3px;border-radius:6px}';
+                    (document.head || document.documentElement).appendChild(estilo);
+                    var ligado = false, atual = null;
+                    function escolher() {
+                        if (!ligado) { return; }
+                        var alvo = window.innerHeight * 0.4, melhor = null, dist = 1e9;
+                        var lista = document.querySelectorAll('summary');
+                        for (var i = 0; i < lista.length; i++) {
+                            var r = lista[i].getBoundingClientRect();
+                            if (r.height <= 0 || r.bottom < 0 || r.top > window.innerHeight) { continue; }
+                            var d = Math.abs(r.top - alvo);
+                            if (d < dist) { dist = d; melhor = lista[i]; }
+                        }
+                        if (melhor !== atual) {
+                            if (atual) { atual.classList.remove('rafael-foco'); }
+                            atual = melhor;
+                            if (atual) { atual.classList.add('rafael-foco'); }
+                        }
+                    }
+                    window.addEventListener('wheel', function () { ligado = true; setTimeout(escolher, 60); }, { passive: true });
+                    window.addEventListener('scroll', function () { escolher(); }, { passive: true });
+                    document.addEventListener('click', function (e) {
+                        if (e.pointerType !== 'mouse') { return; }
+                        var t = e.target;
+                        if (t && t.closest && t.closest('a,button,input,textarea,select')) { return; }
+                        if (t && t.closest && t.closest('summary')) { return; }
+                        ligado = true;
+                        if (!atual) { escolher(); }
+                        if (!atual) { return; }
+                        var caixa = atual.parentElement;
+                        if (!caixa || caixa.tagName !== 'DETAILS') { return; }
+                        e.preventDefault();
+                        e.stopPropagation();
+                        caixa.open = !caixa.open;
+                        setTimeout(escolher, 60);
+                    }, true);
+                })();
+                """.trimIndent(),
+                null,
+            )
             // AnkiDroid Rafael: card novo (ou virada do card) comeca com a barra de cima a mostra
             rafaelEsconderBarraDeCima(false)
             rafaelRolou(view.scrollY)
