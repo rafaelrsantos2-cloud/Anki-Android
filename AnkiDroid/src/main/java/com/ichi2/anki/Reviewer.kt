@@ -385,6 +385,8 @@ open class Reviewer :
 
     override fun rafaelCorrigirPeloBotao() = showCorrigirCardDialog()
 
+    override fun rafaelAssuntoPeloBotao() = rafaelAbrirAssunto()
+
     private fun rafaelSincronizarNaRevisao(
         manual: Boolean = false,
         silencioso: Boolean = false,
@@ -1308,6 +1310,7 @@ open class Reviewer :
                         recreate()
                     }.show()
             }
+            R.id.action_rafael_assunto -> rafaelAbrirAssunto()
             R.id.action_corrigir_card -> {
                 Timber.i("Reviewer:: Corrigir card button pressed")
                 showCorrigirCardDialog()

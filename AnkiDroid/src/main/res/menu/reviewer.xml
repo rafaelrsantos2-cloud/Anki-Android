@@ -24,6 +24,11 @@
         android:title="Corrigir este card"
         ankidroid:showAsAction="always"/>
     <item
+        android:id="@+id/action_rafael_assunto"
+        android:icon="@drawable/ic_label_outline"
+        android:title="Assunto do card"
+        ankidroid:showAsAction="always"/>
+    <item
         android:id="@+id/action_redo"
         android:enabled="false"
         android:icon="@drawable/ic_redo"

@@ -22,7 +22,7 @@ import java.util.Locale
  */
 object RafaelRelatorio {
     private const val ENDERECO = "https://rodriguess.com.br/suplemento/erro_app.php"
-    private const val VERSAO = "v54"
+    private const val VERSAO = "v55"
     private val escopo = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val trava = Any()
 

@@ -687,6 +687,11 @@ abstract class AbstractFlashcardViewer :
 
     // endregion
 
+    /** AnkiDroid Rafael: botao "assunto do card" (tag tema::) da barra lateral; a tela de revisao implementa */
+    protected open fun rafaelAssuntoPeloBotao() {
+        // intentionally blank
+    }
+
     /** AnkiDroid Rafael: botao "corrigir este card" da barra lateral; a tela de revisao implementa */
     protected open fun rafaelCorrigirPeloBotao() {
         // intentionally blank
@@ -1329,6 +1334,7 @@ abstract class AbstractFlashcardViewer :
                 var depois = answerArea.indexOfChild(botaoSincronizar) + 1
                 for (botao in listOf(
                     botaoLateral(R.drawable.ic_rafael_corrigir, "Corrigir este card") { rafaelCorrigirPeloBotao() },
+                    botaoLateral(R.drawable.ic_label_outline, "Assunto do card") { rafaelAssuntoPeloBotao() },
                     botaoLateral(R.drawable.ic_clear_white, "Apagar tudo da lousa") { clearWhiteboard() },
                     botaoLateral(R.drawable.ic_enable_whiteboard, "Ligar ou desligar a lousa") { toggleWhiteboard() },
                 )) {
@@ -1566,6 +1572,7 @@ abstract class AbstractFlashcardViewer :
                             botaoFileira(R.drawable.ic_undo_white, "Desfazer") { executeCommand(ViewerCommand.UNDO) },
                             botaoSincronizar,
                             botaoFileira(R.drawable.ic_rafael_corrigir, "Corrigir este card") { rafaelCorrigirPeloBotao() },
+                            botaoFileira(R.drawable.ic_label_outline, "Assunto do card") { rafaelAssuntoPeloBotao() },
                             botaoFileira(R.drawable.ic_clear_white, "Apagar tudo da lousa") { clearWhiteboard() },
                             botaoFileira(R.drawable.ic_enable_whiteboard, "Ligar ou desligar a lousa") { toggleWhiteboard() },
                         )) {
