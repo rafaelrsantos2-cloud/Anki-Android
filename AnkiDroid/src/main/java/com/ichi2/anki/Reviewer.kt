@@ -699,8 +699,8 @@ open class Reviewer :
             // aparelho em pe
             "deslize para cima" to "rolar_caixa_baixo", // roda para baixo
             "deslize para baixo" to "rolar_caixa_cima", // roda para cima
-            "deslize para a esquerda" to "resposta_r4", // 1 clique para a direita
-            "tecla MEDIA_NEXT" to "resposta_bom", // 2 cliques para a direita
+            "deslize para a esquerda" to "resposta_bom", // 1 clique para a direita
+            "tecla MEDIA_NEXT" to "resposta_r4", // 2 cliques para a direita
             "deslize para a direita" to "resposta_r2", // 1 clique para a esquerda
             "tecla MEDIA_PREVIOUS" to "resposta_r1", // 2 cliques para a esquerda
             "toque no meio" to "caixa_abrir", // 1 clique para baixo
@@ -708,8 +708,8 @@ open class Reviewer :
             // aparelho deitado
             "deslize para a esquerda (deitado)" to "rolar_caixa_baixo",
             "deslize para a direita (deitado)" to "rolar_caixa_cima",
-            "deslize para baixo (deitado)" to "resposta_r4",
-            "tecla MEDIA_NEXT (deitado)" to "resposta_bom",
+            "deslize para baixo (deitado)" to "resposta_bom",
+            "tecla MEDIA_NEXT (deitado)" to "resposta_r4",
             "deslize para cima (deitado)" to "resposta_r2",
             "tecla MEDIA_PREVIOUS (deitado)" to "resposta_r1",
             "toque no meio (deitado)" to "caixa_abrir",
@@ -840,8 +840,21 @@ open class Reviewer :
             editor
                 .putBoolean("rafaelAnelV62", true)
                 .putBoolean("rafaelAnelV78", true)
+                .putBoolean("rafaelAnelV79", true)
                 .putBoolean("rafaelAnelJaTeve", true)
                 .apply()
+        }
+        // v79 (pedido do Rafael, 11/12/2026): 1 clique = Bom e 2 cliques = Facil. Em quem ja tinha o padrao gravado,
+        // os botoes de Facil e de Bom trocam de lugar uma vez; o resto fica como esta.
+        if (!sharedPrefs().getBoolean("rafaelAnelV79", false)) {
+            val editor = sharedPrefs().edit()
+            sharedPrefs().all.forEach { (chave, valor) ->
+                if (chave.startsWith("rafaelAnel_")) {
+                    if (valor == "resposta_r4") editor.putString(chave, "resposta_bom")
+                    if (valor == "resposta_bom") editor.putString(chave, "resposta_r4")
+                }
+            }
+            editor.putBoolean("rafaelAnelV79", true).apply()
         }
         if (rafaelPrecisaConferir()) return
         rafaelUltimaAtividadeMs = System.currentTimeMillis()
@@ -1006,8 +1019,8 @@ open class Reviewer :
         listOf(
             "RODA PARA BAIXO" to "rolar_caixa_baixo",
             "RODA PARA CIMA" to "rolar_caixa_cima",
-            "1 CLIQUE PARA A DIREITA" to "resposta_r4",
-            "2 CLIQUES PARA A DIREITA" to "resposta_bom",
+            "1 CLIQUE PARA A DIREITA" to "resposta_bom",
+            "2 CLIQUES PARA A DIREITA" to "resposta_r4",
             "1 CLIQUE PARA A ESQUERDA" to "resposta_r2",
             "2 CLIQUES PARA A ESQUERDA" to "resposta_r1",
             "1 CLIQUE PARA BAIXO" to "caixa_abrir",
@@ -1084,6 +1097,7 @@ open class Reviewer :
         editor
             .putBoolean("rafaelAnelV62", true)
             .putBoolean("rafaelAnelV78", true)
+            .putBoolean("rafaelAnelV79", true)
             .putBoolean("rafaelAnelJaTeve", true)
             .putBoolean("rafaelAnelModo2", false)
             .apply()
