@@ -721,14 +721,41 @@ open class Reviewer :
         window.decorView.postDelayed(rafaelAnelJuntar, if (sinal.startsWith("toque")) 300L else 90L)
     }
 
-    private fun rafaelAnelSinalJunto(sinal: String) {
+    /**
+     * O anel tem 2 modos, e cada um manda sinais diferentes para o mesmo botao. Aqui o modo 2 e traduzido
+     * para os sinais do modo 1, para os dois modos usarem o mesmo padrao de botoes.
+     * O modo e descoberto pelos sinais que so existem em um deles (e fica guardado).
+     */
+    private fun rafaelAnelTraduzir(sinal: String): String {
+        val antes = sharedPrefs().getBoolean("rafaelAnelModo2", false)
+        val modo2 =
+            when {
+                sinal.contains("ZOOM_") || sinal.contains("tecla UNKNOWN") || sinal == "toque em cima" -> true
+                sinal.startsWith("deslize para a ") || sinal.contains("VOLUME_") -> false
+                else -> antes
+            }
+        if (modo2 != antes) sharedPrefs().edit().putBoolean("rafaelAnelModo2", modo2).apply()
+        if (!modo2) return sinal
+        return when {
+            sinal.contains("tecla UNKNOWN") -> "2x toque no meio" // 2 cliques para baixo
+            sinal == "tecla ZOOM_OUT" -> "deslize para a direita" // 1 clique para a direita
+            sinal == "tecla ZOOM_IN" -> "deslize para a esquerda" // 1 clique para a esquerda
+            sinal == "tecla MEDIA_NEXT" -> "tecla MEDIA_PREVIOUS" // 2 cliques para a direita
+            sinal == "tecla MEDIA_PREVIOUS" -> "tecla MEDIA_NEXT" // 2 cliques para a esquerda
+            sinal == "toque em cima" -> "tecla VOLUME_DOWN" // pressionar para a esquerda
+            else -> sinal
+        }
+    }
+
+    private fun rafaelAnelSinalJunto(bruto: String) {
+        val sinal = rafaelAnelTraduzir(bruto)
         // tela de teste aberta: so mostra na tela o que chegou, com o intervalo desde o sinal anterior
         rafaelAnelTeste?.let { texto ->
             val agora = android.os.SystemClock.uptimeMillis()
             val intervalo = if (RafaelRelatorio.ultimoSinalDoAnel == 0L) 0L else agora - RafaelRelatorio.ultimoSinalDoAnel
             RafaelRelatorio.ultimoSinalDoAnel = agora
             RafaelRelatorio.sinaisDoAnel++
-            texto.append("${RafaelRelatorio.sinaisDoAnel}. $sinal  (+$intervalo ms)\n")
+            texto.append("${RafaelRelatorio.sinaisDoAnel}. $bruto${if (sinal != bruto) "  [modo 2 = $sinal]" else ""}  (+$intervalo ms)\n")
             (texto.parent as? android.widget.ScrollView)?.let { rolagem -> rolagem.post { rolagem.fullScroll(View.FOCUS_DOWN) } }
             return
         }
