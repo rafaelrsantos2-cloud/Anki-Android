@@ -688,6 +688,7 @@ open class Reviewer :
             "caixa_abrir" to "Mostrar resposta / abrir e fechar a caixa marcada",
             "desfazer" to "Voltar (desfazer)",
             "sincronizar" to "Sincronizar",
+            "pular" to "Pular o card sem responder (ele some por hoje)",
             "nada" to "Nada (ignorar este botão)",
         )
 
@@ -1011,7 +1012,7 @@ open class Reviewer :
             "2 CLIQUES PARA A ESQUERDA" to "resposta_r1",
             "1 CLIQUE PARA BAIXO" to "caixa_abrir",
             "2 CLIQUES PARA BAIXO" to "desfazer",
-            "PRESSIONAR PARA A DIREITA (segure)" to "",
+            "PRESSIONAR PARA A DIREITA (segure)" to "pular",
             "PRESSIONAR PARA A ESQUERDA (segure)" to "",
             // "pressionar para baixo" ficou de fora: no anel do Rafael ele desliga o Bluetooth
         )
@@ -1261,6 +1262,8 @@ open class Reviewer :
             "caixa_prox" -> if (isDisplayingAnswer) rafaelAnelCaixa("prox") else executeCommand(ViewerCommand.SHOW_ANSWER, null)
             "caixa_ant" -> if (isDisplayingAnswer) rafaelAnelCaixa("ant") else executeCommand(ViewerCommand.SHOW_ANSWER, null)
             "caixa_abrir" -> if (isDisplayingAnswer) rafaelAnelCaixa("abrir") else executeCommand(ViewerCommand.SHOW_ANSWER, null)
+            // v81: pular o card sem responder (enterra o card: ele some por hoje e nada e registrado)
+            "pular" -> executeCommand(ViewerCommand.BURY_CARD, null)
             "desfazer" -> undo()
             "sincronizar" -> rafaelSincronizarNaRevisao(manual = true)
         }
