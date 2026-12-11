@@ -743,6 +743,8 @@ open class Reviewer :
         val antes = sharedPrefs().getBoolean("rafaelAnelModo2", false)
         val modo2 =
             when {
+                // botao ja ensinado pelo roteiro vale sempre (no tablet o modo 1 pode mandar outros sinais)
+                sharedPrefs().contains("rafaelAnel_$sinal") && (sinal.contains("ZOOM_") || sinal.contains("tecla UNKNOWN")) -> false
                 sinal.contains("ZOOM_") || sinal.contains("tecla UNKNOWN") -> true
                 sinal.startsWith("deslize para a ") || sinal.contains("VOLUME_") -> false
                 else -> antes
@@ -753,9 +755,11 @@ open class Reviewer :
 
     private var rafaelAnelAvisoModo2Ms = 0L
 
-    private fun rafaelAnelSinalJunto(bruto: String) {
-        // a tela de teste continua mostrando tudo, nos dois modos
-        if (rafaelAnelNoModo2(bruto) && rafaelAnelTeste == null) {
+    private fun rafaelAnelSinalJunto(puro: String) {
+        // com o aparelho deitado o anel pode mandar outros sinais: cada posicao tem o seu padrao
+        val bruto = if (rafaelAnelDeitado()) "$puro (deitado)" else puro
+        // a tela de teste continua mostrando tudo, nos dois modos (e nao mexe no modo guardado)
+        if (rafaelAnelTeste == null && rafaelAnelNoModo2(bruto)) {
             val agora = android.os.SystemClock.uptimeMillis()
             if (agora - rafaelAnelAvisoModo2Ms > 5000) {
                 rafaelAnelAvisoModo2Ms = agora
@@ -778,6 +782,7 @@ open class Reviewer :
             RafaelRelatorio.sinaisDoAnel++
             texto.append("${RafaelRelatorio.sinaisDoAnel}. $bruto${if (sinal != bruto) "  [modo 2 = $sinal]" else ""}  (+$intervalo ms)\n")
             (texto.parent as? android.widget.ScrollView)?.let { rolagem -> rolagem.post { rolagem.fullScroll(View.FOCUS_DOWN) } }
+            rafaelAnelRoteiroRecebeu(sinal)
             return
         }
         if (rafaelAnelDialogo != null || rafaelBastaoConferindo || rafaelTrava != null) return
@@ -876,15 +881,47 @@ open class Reviewer :
                 elevation = 64 * d
                 setPadding((16 * d).toInt(), (48 * d).toInt(), (16 * d).toInt(), (16 * d).toInt())
             }
-        caixa.addView(
+        val cabecalho =
             android.widget.TextView(this).apply {
-                text = "Teste do anel: aperte um bot\u00e3o por vez e veja o que aparece. Feche com o dedo."
-                textSize = 15f
-            },
-        )
+                textSize = 20f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+            }
+        caixa.addView(cabecalho)
         val texto = android.widget.TextView(this).apply { textSize = 15f }
         val rolagem = android.widget.ScrollView(this).apply { addView(texto) }
         caixa.addView(rolagem, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        val linha = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        linha.addView(
+            android.widget.Button(this).apply {
+                text = "Pular este bot\u00e3o"
+                isAllCaps = false
+                setOnTouchListener { _, evento -> rafaelEhAnel(evento) }
+                setOnClickListener {
+                    if (rafaelAnelPasso < rafaelAnelRoteiro.size) {
+                        window.decorView.removeCallbacks(rafaelAnelAvancar)
+                        rafaelAnelPassoRecebeu = false
+                        rafaelAnelRoteiroSinais[rafaelAnelPasso] = null
+                        rafaelAnelPasso++
+                        rafaelAnelMostrarPasso()
+                    }
+                }
+            },
+        )
+        linha.addView(
+            android.widget.Button(this).apply {
+                text = "Recome\u00e7ar"
+                isAllCaps = false
+                setOnTouchListener { _, evento -> rafaelEhAnel(evento) }
+                setOnClickListener {
+                    window.decorView.removeCallbacks(rafaelAnelAvancar)
+                    rafaelAnelPassoRecebeu = false
+                    rafaelAnelRoteiroSinais.fill(null)
+                    rafaelAnelPasso = 0
+                    rafaelAnelMostrarPasso()
+                }
+            },
+        )
+        caixa.addView(linha)
         caixa.addView(
             android.widget.Button(this).apply {
                 text = "Fechar e enviar"
@@ -892,7 +929,12 @@ open class Reviewer :
                 // o anel injeta toques na tela: so o dedo fecha
                 setOnTouchListener { _, evento -> rafaelEhAnel(evento) }
                 setOnClickListener {
-                    RafaelRelatorio.registrar("Teste do anel:\n" + texto.text)
+                    val medidas = resources.displayMetrics
+                    RafaelRelatorio.registrar(
+                        "Teste do anel (${if (rafaelAnelDeitado()) "deitado" else "em pe"}, tela ${medidas.widthPixels}x${medidas.heightPixels}):\n" + texto.text,
+                    )
+                    window.decorView.removeCallbacks(rafaelAnelAvancar)
+                    rafaelAnelCabecalho = null
                     (caixa.parent as? ViewGroup)?.removeView(caixa)
                     rafaelAnelTeste = null
                 }
@@ -902,6 +944,103 @@ open class Reviewer :
         RafaelRelatorio.ultimoSinalDoAnel = 0L
         addContentView(caixa, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         rafaelAnelTeste = texto
+        rafaelAnelCabecalho = cabecalho
+        rafaelAnelPassoRecebeu = false
+        rafaelAnelRoteiroSinais.fill(null)
+        rafaelAnelPasso = 0
+        rafaelAnelMostrarPasso()
+    }
+
+    // roteiro do teste: o app pede cada botao, na ordem, e ja liga o sinal que chegou a acao do padrao do Rafael.
+    // Vale para a posicao em que o aparelho esta (em pe ou deitado): cada posicao tem o seu roteiro.
+    private val rafaelAnelRoteiro =
+        listOf(
+            "RODA PARA BAIXO" to "rolar_caixa_baixo",
+            "RODA PARA CIMA" to "rolar_caixa_cima",
+            "1 CLIQUE PARA A DIREITA" to "resposta_r4",
+            "2 CLIQUES PARA A DIREITA" to "resposta_bom",
+            "1 CLIQUE PARA A ESQUERDA" to "resposta_r2",
+            "2 CLIQUES PARA A ESQUERDA" to "resposta_r1",
+            "1 CLIQUE PARA BAIXO" to "caixa_abrir",
+            "2 CLIQUES PARA BAIXO" to "desfazer",
+            "PRESSIONAR PARA A DIREITA (segure)" to "",
+            "PRESSIONAR PARA A ESQUERDA (segure)" to "",
+            "PRESSIONAR PARA BAIXO (segure)" to "",
+        )
+    private var rafaelAnelCabecalho: android.widget.TextView? = null
+    private var rafaelAnelPasso = 0
+    private val rafaelAnelRoteiroSinais = arrayOfNulls<String>(11)
+    private var rafaelAnelPassoRecebeu = false
+    private val rafaelAnelAvancar =
+        Runnable {
+            rafaelAnelPassoRecebeu = false
+            rafaelAnelPasso++
+            rafaelAnelMostrarPasso()
+        }
+
+    private fun rafaelAnelDeitado() = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+
+    private fun rafaelAnelMostrarPasso() {
+        val cabecalho = rafaelAnelCabecalho ?: return
+        val posicao = if (rafaelAnelDeitado()) "DEITADO" else "EM P\u00c9"
+        if (rafaelAnelPasso < rafaelAnelRoteiro.size) {
+            cabecalho.text =
+                "Aparelho $posicao \u2014 passo ${rafaelAnelPasso + 1} de ${rafaelAnelRoteiro.size}\n" +
+                "Aperte no anel, UMA vez:\n${rafaelAnelRoteiro[rafaelAnelPasso].first}"
+        } else if (rafaelAnelPasso == rafaelAnelRoteiro.size) {
+            rafaelAnelGravarRoteiro()
+        }
+    }
+
+    private fun rafaelAnelRoteiroRecebeu(sinal: String) {
+        if (rafaelAnelPasso >= rafaelAnelRoteiro.size) return
+        if (!rafaelAnelPassoRecebeu) {
+            rafaelAnelPassoRecebeu = true
+            rafaelAnelRoteiroSinais[rafaelAnelPasso] = sinal
+            rafaelAnelCabecalho?.text = "Recebido: $sinal\nSolte o bot\u00e3o e espere\u2026"
+        }
+        // o passo so avanca depois de 1,5 s sem chegar mais nada (pressionar manda varios sinais)
+        window.decorView.removeCallbacks(rafaelAnelAvancar)
+        window.decorView.postDelayed(rafaelAnelAvancar, 1500L)
+    }
+
+    /** Fim do roteiro: troca o padrao desta posicao (em pe ou deitado) pelo que o anel mandou em cada passo */
+    private fun rafaelAnelGravarRoteiro() {
+        rafaelAnelPasso = rafaelAnelRoteiro.size + 1
+        val deitado = rafaelAnelDeitado()
+        val prefs = sharedPrefs()
+        val editor = prefs.edit()
+        prefs.all.keys.filter { it.startsWith("rafaelAnel_") && it.endsWith(" (deitado)") == deitado }.forEach { editor.remove(it) }
+        val usados = HashMap<String, String>()
+        val nomes = rafaelAnelAcoes.toMap()
+        val resumo = StringBuilder()
+        var avisos = 0
+        rafaelAnelRoteiro.forEachIndexed { i, (botao, acao) ->
+            val sinal = rafaelAnelRoteiroSinais[i]
+            when {
+                sinal == null -> resumo.append("$botao: pulado\n")
+                usados.containsKey(sinal) -> {
+                    avisos++
+                    resumo.append("\u26a0 $botao = $sinal: MESMO sinal de ${usados[sinal]}, n\u00e3o d\u00e1 para separar\n")
+                }
+                else -> {
+                    usados[sinal] = botao
+                    if (acao.isNotEmpty()) editor.putString("rafaelAnel_$sinal", acao)
+                    resumo.append("$botao = $sinal \u2192 ${if (acao.isEmpty()) "(o app pergunta)" else nomes[acao]}\n")
+                }
+            }
+        }
+        editor
+            .putBoolean("rafaelAnelV62", true)
+            .putBoolean("rafaelAnelV75", true)
+            .putBoolean("rafaelAnelJaTeve", true)
+            .putBoolean("rafaelAnelModo2", false)
+            .apply()
+        rafaelAnelCabecalho?.text =
+            "PRONTO: padr\u00e3o gravado para o aparelho ${if (deitado) "DEITADO" else "EM P\u00c9"}" +
+            (if (avisos > 0) " ($avisos bot\u00f5es repetidos, veja abaixo)" else "") + ".\nToque em Fechar e enviar."
+        rafaelAnelTeste?.append("\n--- ROTEIRO ---\n$resumo")
+        (rafaelAnelTeste?.parent as? android.widget.ScrollView)?.let { rolagem -> rolagem.post { rolagem.fullScroll(View.FOCUS_DOWN) } }
     }
 
     /** Lista o que cada sinal do anel faz hoje; tocar em um apaga so aquela escolha (o app pergunta de novo no proximo aperto) */
