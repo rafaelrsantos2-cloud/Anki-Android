@@ -690,7 +690,8 @@ open class Reviewer :
 
     private val rafaelAnelPendentes = ArrayList<String>()
     private val rafaelAnelJuntar = Runnable {
-        val junto = rafaelAnelPendentes.joinToString(" + ")
+        // giro rapido da rodinha manda o mesmo sinal varias vezes coladas: conta como um so
+        val junto = rafaelAnelPendentes.distinct().joinToString(" + ")
         rafaelAnelPendentes.clear()
         if (junto.isNotEmpty()) rafaelAnelSinalJunto(junto)
     }
@@ -804,12 +805,39 @@ open class Reviewer :
         rafaelAnelTeste = texto
     }
 
+    /** Lista o que cada sinal do anel faz hoje; tocar em um apaga so aquela escolha (o app pergunta de novo no proximo aperto) */
     private fun rafaelAnelReconfigurar() {
         val prefs = sharedPrefs()
-        val editor = prefs.edit()
-        prefs.all.keys.filter { it.startsWith("rafaelAnel_") }.forEach { editor.remove(it) }
-        editor.apply()
-        showSnackbar("Anel zerado: aperte cada botão do anel para escolher o que ele faz", Snackbar.LENGTH_LONG)
+        val sinais = prefs.all.keys.filter { it.startsWith("rafaelAnel_") }.sorted()
+        val nomes = rafaelAnelAcoes.toMap()
+        val linhas =
+            sinais.map { chave -> chave.removePrefix("rafaelAnel_") + "\n\u2192 " + (nomes[prefs.getString(chave, "")] ?: "?") } +
+                "ZERAR TODOS os bot\u00f5es"
+        val lista = android.widget.ListView(this)
+        lista.adapter = android.widget.ArrayAdapter(this, android.R.layout.simple_list_item_1, linhas)
+        lista.setOnTouchListener { _, evento -> rafaelEhAnel(evento) }
+        val dialogo =
+            AlertDialog
+                .Builder(this)
+                .setTitle("Anel: toque no bot\u00e3o que quer escolher de novo")
+                .setView(lista)
+                .setOnDismissListener { rafaelAnelDialogo = null }
+                .create()
+        lista.setOnItemClickListener { _, _, posicao, _ ->
+            val editor = prefs.edit()
+            val chave = sinais.getOrNull(posicao)
+            if (chave != null) {
+                editor.remove(chave)
+                showSnackbar("Aperte esse bot\u00e3o do anel para escolher a nova a\u00e7\u00e3o", Snackbar.LENGTH_LONG)
+            } else {
+                sinais.forEach { editor.remove(it) }
+                showSnackbar("Anel zerado: aperte cada bot\u00e3o do anel para escolher o que ele faz", Snackbar.LENGTH_LONG)
+            }
+            editor.apply()
+            dialogo.dismiss()
+        }
+        rafaelAnelDialogo = dialogo
+        dialogo.show()
     }
 
     private fun rafaelAnelCaixa(comando: String) {
