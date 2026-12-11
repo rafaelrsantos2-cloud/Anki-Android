@@ -586,6 +586,7 @@ open class Reviewer :
     private var rafaelDiagY = 0f
 
     private fun rafaelAnotarSinal(descricao: String) {
+        if (descricao.contains("JX-11")) return
         if (rafaelSinaisVistos.size < 80 && rafaelSinaisVistos.add(descricao)) RafaelRelatorio.registrar("Anel: $descricao")
     }
 
@@ -646,6 +647,9 @@ open class Reviewer :
     private val rafaelAnelAcoes =
         listOf(
             "resposta_bom" to "Mostrar resposta / responder Bom (3)",
+            "resposta_r1" to "Mostrar resposta / responder Errei (1)",
+            "resposta_r2" to "Mostrar resposta / responder Dif\u00edcil (2)",
+            "resposta_r4" to "Mostrar resposta / responder F\u00e1cil (4)",
             "resposta" to "Só mostrar resposta",
             "r1" to "Responder 1 (Errei)",
             "r2" to "Responder 2 (Difícil)",
@@ -671,12 +675,6 @@ open class Reviewer :
                 val dx = ev.rawX - rafaelAnelX
                 val dy = ev.rawY - rafaelAnelY
                 // medidas reais dos primeiros sinais, para ajustar pelo relatorio se precisar
-                if (rafaelAnelBrutos < 25) {
-                    rafaelAnelBrutos++
-                    RafaelRelatorio.registrar(
-                        "Anel bruto: x=${rafaelAnelX.toInt()} y=${rafaelAnelY.toInt()} dx=${dx.toInt()} dy=${dy.toInt()} ms=${ev.eventTime - ev.downTime}",
-                    )
-                }
                 // a rodinha manda arrastos bem curtos: qualquer movimento de 4 px ja conta como deslize, nao como clique
                 val sinal =
                     when {
@@ -691,6 +689,13 @@ open class Reviewer :
     }
 
     private fun rafaelAnelSinal(sinal: String) {
+        // teste do anel: anota cada sinal com o intervalo (ms) desde o anterior, ate 150 por abertura do app
+        if (RafaelRelatorio.sinaisDoAnel < 150) {
+            RafaelRelatorio.sinaisDoAnel++
+            val agora = android.os.SystemClock.uptimeMillis()
+            RafaelRelatorio.registrar("Anel sinal: $sinal (+${agora - RafaelRelatorio.ultimoSinalDoAnel} ms)")
+            RafaelRelatorio.ultimoSinalDoAnel = agora
+        }
         if (rafaelAnelDialogo != null || rafaelBastaoConferindo || rafaelTrava != null) return
         // v62 mudou o que conta como clique e como deslize: as escolhas da v61 sao zeradas uma vez
         if (!sharedPrefs().getBoolean("rafaelAnelV62", false)) {
@@ -778,6 +783,9 @@ open class Reviewer :
     private fun rafaelAnelExecutar(acao: String) {
         when (acao) {
             "resposta_bom" -> executeCommand(if (isDisplayingAnswer) ViewerCommand.ANSWER_GOOD else ViewerCommand.SHOW_ANSWER, null)
+            "resposta_r1" -> executeCommand(if (isDisplayingAnswer) ViewerCommand.ANSWER_AGAIN else ViewerCommand.SHOW_ANSWER, null)
+            "resposta_r2" -> executeCommand(if (isDisplayingAnswer) ViewerCommand.ANSWER_HARD else ViewerCommand.SHOW_ANSWER, null)
+            "resposta_r4" -> executeCommand(if (isDisplayingAnswer) ViewerCommand.ANSWER_EASY else ViewerCommand.SHOW_ANSWER, null)
             "resposta" -> executeCommand(ViewerCommand.SHOW_ANSWER, null)
             "r1" -> executeCommand(ViewerCommand.ANSWER_AGAIN, null)
             "r2" -> executeCommand(ViewerCommand.ANSWER_HARD, null)

@@ -22,9 +22,13 @@ import java.util.Locale
  */
 object RafaelRelatorio {
     private const val ENDERECO = "https://rodriguess.com.br/suplemento/erro_app.php"
-    private const val VERSAO = "v62"
+    private const val VERSAO = "v63"
     private val escopo = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val trava = Any()
+
+    /** contador e hora do ultimo sinal do anel (teste do JX-11) */
+    var sinaisDoAnel = 0
+    var ultimoSinalDoAnel = 0L
 
     private fun arquivo() = File(AnkiDroidApp.instance.filesDir, "rafael_erros.txt")
 
