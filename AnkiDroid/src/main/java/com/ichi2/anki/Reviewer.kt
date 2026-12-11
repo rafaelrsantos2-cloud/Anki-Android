@@ -633,9 +633,160 @@ open class Reviewer :
 
     // endregion
 
+    // region AnkiDroid Rafael: anel Bluetooth JX-11. Cada sinal do anel (tecla, toque ou deslize que ele injeta na tela)
+    // vira uma acao escolhida pelo Rafael; na primeira vez que um sinal chega, o app pergunta o que ele faz.
+
+    private var rafaelAnelX = 0f
+    private var rafaelAnelY = 0f
+    private var rafaelAnelDialogo: AlertDialog? = null
+
+    private fun rafaelEhAnel(ev: android.view.InputEvent): Boolean = ev.device?.name?.contains("JX-11", ignoreCase = true) == true
+
+    private val rafaelAnelAcoes =
+        listOf(
+            "resposta_bom" to "Mostrar resposta / responder Bom (3)",
+            "resposta" to "Só mostrar resposta",
+            "r1" to "Responder 1 (Errei)",
+            "r2" to "Responder 2 (Difícil)",
+            "r3" to "Responder 3 (Bom)",
+            "r4" to "Responder 4 (Fácil)",
+            "rolar_baixo" to "Rolar para baixo (devagar)",
+            "rolar_cima" to "Rolar para cima (devagar)",
+            "caixa_prox" to "Ir para a próxima caixa recolhível",
+            "caixa_ant" to "Voltar para a caixa anterior",
+            "caixa_abrir" to "Abrir / fechar a caixa marcada",
+            "desfazer" to "Voltar (desfazer)",
+            "sincronizar" to "Sincronizar",
+            "nada" to "Nada (ignorar este botão)",
+        )
+
+    private fun rafaelAnelToque(ev: MotionEvent) {
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                rafaelAnelX = ev.rawX
+                rafaelAnelY = ev.rawY
+            }
+            MotionEvent.ACTION_UP -> {
+                val dx = ev.rawX - rafaelAnelX
+                val dy = ev.rawY - rafaelAnelY
+                val sinal =
+                    when {
+                        kotlin.math.abs(dx) < 30 && kotlin.math.abs(dy) < 30 ->
+                            if (rafaelAnelY < resources.displayMetrics.heightPixels * 0.35f) "toque em cima" else "toque no meio"
+                        kotlin.math.abs(dy) >= kotlin.math.abs(dx) -> if (dy < 0) "deslize para cima" else "deslize para baixo"
+                        else -> if (dx < 0) "deslize para a esquerda" else "deslize para a direita"
+                    }
+                rafaelAnelSinal(sinal)
+            }
+        }
+    }
+
+    private fun rafaelAnelSinal(sinal: String) {
+        if (rafaelAnelDialogo != null || rafaelBastaoConferindo || rafaelTrava != null) return
+        if (rafaelPrecisaConferir()) return
+        rafaelUltimaAtividadeMs = System.currentTimeMillis()
+        val acao = sharedPrefs().getString("rafaelAnel_$sinal", null)
+        if (acao == null) rafaelAnelPerguntar(sinal) else rafaelAnelExecutar(acao)
+    }
+
+    private fun rafaelAnelPerguntar(sinal: String) {
+        val lista = android.widget.ListView(this)
+        lista.adapter =
+            android.widget.ArrayAdapter(
+                this,
+                android.R.layout.simple_list_item_1,
+                rafaelAnelAcoes.map { it.second } + "Cancelar (perguntar de novo depois)",
+            )
+        // o proprio anel injeta toques na tela: aqui so vale o dedo, para o anel nao escolher sozinho
+        lista.setOnTouchListener { _, evento -> rafaelEhAnel(evento) }
+        val dialogo =
+            AlertDialog
+                .Builder(this)
+                .setTitle("Anel: “$sinal”. O que este botão faz?")
+                .setView(lista)
+                .setOnDismissListener { rafaelAnelDialogo = null }
+                .create()
+        dialogo.setCanceledOnTouchOutside(false)
+        lista.setOnItemClickListener { _, _, posicao, _ ->
+            rafaelAnelAcoes.getOrNull(posicao)?.let { (codigo, nome) ->
+                sharedPrefs().edit().putString("rafaelAnel_$sinal", codigo).apply()
+                showSnackbar("Anel: $sinal → $nome", Snackbar.LENGTH_SHORT)
+            }
+            dialogo.dismiss()
+        }
+        rafaelAnelDialogo = dialogo
+        dialogo.show()
+    }
+
+    private fun rafaelAnelReconfigurar() {
+        val prefs = sharedPrefs()
+        val editor = prefs.edit()
+        prefs.all.keys.filter { it.startsWith("rafaelAnel_") }.forEach { editor.remove(it) }
+        editor.apply()
+        showSnackbar("Anel zerado: aperte cada botão do anel para escolher o que ele faz", Snackbar.LENGTH_LONG)
+    }
+
+    private fun rafaelAnelCaixa(comando: String) {
+        webView?.evaluateJavascript(
+            """
+            (function () {
+                var l = Array.prototype.filter.call(document.querySelectorAll('summary'), function (s) { return s.getClientRects().length > 0; });
+                var a = window.__rcx;
+                function ir(s) {
+                    if (a) { a.style.outline = ''; }
+                    a = window.__rcx = s;
+                    s.style.outline = '3px solid #4fc3f7';
+                    s.style.outlineOffset = '3px';
+                    window.scrollTo({ top: Math.max(0, s.getBoundingClientRect().top + window.scrollY - window.innerHeight * 0.2), behavior: 'smooth' });
+                }
+                function mover(dir) {
+                    var i = a ? l.indexOf(a) : -1, p = null;
+                    if (i < 0) {
+                        for (var k = 0; k < l.length; k++) {
+                            var s = l[dir > 0 ? k : l.length - 1 - k], r = s.getBoundingClientRect();
+                            if (dir > 0 ? r.top >= 0 : r.top < window.innerHeight * 0.5) { p = s; break; }
+                        }
+                    } else { p = l[i + dir] || null; }
+                    if (p) { ir(p); } else { window.scrollBy({ top: dir * window.innerHeight * 0.4, behavior: 'smooth' }); }
+                }
+                var c = '$comando';
+                if (c === 'prox') { mover(1); }
+                else if (c === 'ant') { mover(-1); }
+                else if (a && l.indexOf(a) >= 0 && a.parentElement && a.parentElement.tagName === 'DETAILS') { a.parentElement.open = !a.parentElement.open; }
+                else { mover(1); }
+            })();
+            """.trimIndent(),
+            null,
+        )
+    }
+
+    private fun rafaelAnelExecutar(acao: String) {
+        when (acao) {
+            "resposta_bom" -> executeCommand(if (isDisplayingAnswer) ViewerCommand.ANSWER_GOOD else ViewerCommand.SHOW_ANSWER, null)
+            "resposta" -> executeCommand(ViewerCommand.SHOW_ANSWER, null)
+            "r1" -> executeCommand(ViewerCommand.ANSWER_AGAIN, null)
+            "r2" -> executeCommand(ViewerCommand.ANSWER_HARD, null)
+            "r3" -> executeCommand(ViewerCommand.ANSWER_GOOD, null)
+            "r4" -> executeCommand(ViewerCommand.ANSWER_EASY, null)
+            "rolar_baixo" -> webView?.evaluateJavascript("window.scrollBy({top:window.innerHeight*0.3,behavior:'smooth'})", null)
+            "rolar_cima" -> webView?.evaluateJavascript("window.scrollBy({top:-window.innerHeight*0.3,behavior:'smooth'})", null)
+            "caixa_prox" -> rafaelAnelCaixa("prox")
+            "caixa_ant" -> rafaelAnelCaixa("ant")
+            "caixa_abrir" -> rafaelAnelCaixa("abrir")
+            "desfazer" -> undo()
+            "sincronizar" -> rafaelSincronizarNaRevisao(manual = true)
+        }
+    }
+
+    // endregion
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         val acao = ev.actionMasked
         rafaelDiagToque(ev)
+        if (rafaelEhAnel(ev)) {
+            // o anel nao mexe na tela diretamente: cada toque/deslize dele vira a acao escolhida
+            rafaelAnelToque(ev)
+            return true
+        }
         if (rafaelEngolirGesto && acao != MotionEvent.ACTION_DOWN) {
             if (acao == MotionEvent.ACTION_UP || acao == MotionEvent.ACTION_CANCEL) rafaelEngolirGesto = false
             return true
@@ -652,6 +803,12 @@ open class Reviewer :
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
             rafaelAnotarSinal("tecla ${KeyEvent.keyCodeToString(event.keyCode)} ${rafaelDispositivo(event)}")
+        }
+        if (rafaelEhAnel(event)) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                rafaelAnelSinal("tecla " + KeyEvent.keyCodeToString(event.keyCode).removePrefix("KEYCODE_"))
+            }
+            return true
         }
         if (event.keyCode == KeyEvent.KEYCODE_BACK) return super.dispatchKeyEvent(event)
         if (rafaelBastaoConferindo || rafaelTrava != null) return true
@@ -1411,6 +1568,7 @@ open class Reviewer :
                         recreate()
                     }.show()
             }
+            R.id.action_rafael_anel -> rafaelAnelReconfigurar()
             R.id.action_rafael_assunto -> rafaelAbrirAssunto()
             R.id.action_corrigir_card -> {
                 Timber.i("Reviewer:: Corrigir card button pressed")
