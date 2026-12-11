@@ -741,8 +741,36 @@ open class Reviewer :
         }
         if (rafaelPrecisaConferir()) return
         rafaelUltimaAtividadeMs = System.currentTimeMillis()
+        if (rafaelAnelBuscando) return
         val acao = sharedPrefs().getString("rafaelAnel_$sinal", null)
-        if (acao == null) rafaelAnelPerguntar(sinal) else rafaelAnelExecutar(acao)
+        if (acao != null) {
+            // uma vez por abertura da revisao: guarda no site o padrao deste aparelho, se mudou
+            if (!rafaelAnelJaGuardou) {
+                rafaelAnelJaGuardou = true
+                sharedPrefs().edit().putBoolean("rafaelAnelJaTeve", true).apply()
+                RafaelAnelPadrao.salvar()
+            }
+            rafaelAnelExecutar(acao)
+            return
+        }
+        // aparelho que nunca teve padrao (tablet novo): pega o que o outro aparelho guardou no site
+        if (!sharedPrefs().getBoolean("rafaelAnelJaTeve", false) && RafaelAnelPadrao.local().isEmpty()) {
+            rafaelAnelBuscando = true
+            RafaelAnelPadrao.ler { mapa, origem ->
+                rafaelAnelBuscando = false
+                if (isFinishing || isDestroyed) return@ler
+                val quantos = if (mapa == null) 0 else RafaelAnelPadrao.aplicar(mapa, rafaelAnelAcoes.map { it.first }.toSet())
+                if (quantos > 0) {
+                    showSnackbar("Anel: padr\u00e3o importado ($quantos bot\u00f5es, de $origem)", Snackbar.LENGTH_LONG)
+                    val importada = sharedPrefs().getString("rafaelAnel_$sinal", null)
+                    if (importada == null) rafaelAnelPerguntar(sinal) else rafaelAnelExecutar(importada)
+                } else {
+                    rafaelAnelPerguntar(sinal)
+                }
+            }
+            return
+        }
+        rafaelAnelPerguntar(sinal)
     }
 
     private fun rafaelAnelPerguntar(sinal: String) {
@@ -765,7 +793,8 @@ open class Reviewer :
         dialogo.setCanceledOnTouchOutside(false)
         lista.setOnItemClickListener { _, _, posicao, _ ->
             rafaelAnelAcoes.getOrNull(posicao)?.let { (codigo, nome) ->
-                sharedPrefs().edit().putString("rafaelAnel_$sinal", codigo).apply()
+                sharedPrefs().edit().putString("rafaelAnel_$sinal", codigo).putBoolean("rafaelAnelJaTeve", true).apply()
+                RafaelAnelPadrao.salvar()
                 showSnackbar("Anel: $sinal → $nome", Snackbar.LENGTH_SHORT)
             }
             dialogo.dismiss()
@@ -827,7 +856,11 @@ open class Reviewer :
         val nomes = rafaelAnelAcoes.toMap()
         val linhas =
             sinais.map { chave -> chave.removePrefix("rafaelAnel_") + "\n\u2192 " + (nomes[prefs.getString(chave, "")] ?: "?") } +
-                "ZERAR TODOS os bot\u00f5es"
+                listOf(
+                    "IMPORTAR o padr\u00e3o guardado no site (do outro aparelho)",
+                    "GUARDAR no site o padr\u00e3o deste aparelho",
+                    "ZERAR TODOS os bot\u00f5es",
+                )
         val lista = android.widget.ListView(this)
         lista.adapter = android.widget.ArrayAdapter(this, android.R.layout.simple_list_item_1, linhas)
         lista.setOnTouchListener { _, evento -> rafaelEhAnel(evento) }
@@ -839,6 +872,11 @@ open class Reviewer :
                 .setOnDismissListener { rafaelAnelDialogo = null }
                 .create()
         lista.setOnItemClickListener { _, _, posicao, _ ->
+            if (posicao == sinais.size || posicao == sinais.size + 1) {
+                dialogo.dismiss()
+                if (posicao == sinais.size) rafaelAnelImportar() else rafaelAnelGuardarAgora()
+                return@setOnItemClickListener
+            }
             val editor = prefs.edit()
             val chave = sinais.getOrNull(posicao)
             if (chave != null) {
@@ -853,6 +891,40 @@ open class Reviewer :
         }
         rafaelAnelDialogo = dialogo
         dialogo.show()
+    }
+
+    private var rafaelAnelBuscando = false
+    private var rafaelAnelJaGuardou = false
+
+    /** Troca o padrao deste aparelho pelo que esta guardado no site */
+    private fun rafaelAnelImportar() {
+        showSnackbar("Anel: buscando o padr\u00e3o no site\u2026", Snackbar.LENGTH_SHORT)
+        RafaelAnelPadrao.ler { mapa, origem ->
+            if (isFinishing || isDestroyed) return@ler
+            val quantos = if (mapa == null) -1 else RafaelAnelPadrao.aplicar(mapa, rafaelAnelAcoes.map { it.first }.toSet())
+            showSnackbar(
+                when {
+                    quantos < 0 -> "Anel: n\u00e3o consegui falar com o site (sem internet?)"
+                    quantos == 0 -> "Anel: ainda n\u00e3o h\u00e1 padr\u00e3o guardado no site"
+                    else -> "Anel: padr\u00e3o importado ($quantos bot\u00f5es, de $origem)"
+                },
+                Snackbar.LENGTH_LONG,
+            )
+        }
+    }
+
+    private fun rafaelAnelGuardarAgora() {
+        if (RafaelAnelPadrao.local().isEmpty()) {
+            showSnackbar("Anel: este aparelho ainda n\u00e3o tem bot\u00f5es escolhidos", Snackbar.LENGTH_LONG)
+            return
+        }
+        RafaelAnelPadrao.salvar(forcar = true) { ok ->
+            if (isFinishing || isDestroyed) return@salvar
+            showSnackbar(
+                if (ok) "Anel: padr\u00e3o guardado no site" else "Anel: n\u00e3o consegui guardar (sem internet?)",
+                Snackbar.LENGTH_LONG,
+            )
+        }
     }
 
     private fun rafaelAnelCaixa(comando: String) {
