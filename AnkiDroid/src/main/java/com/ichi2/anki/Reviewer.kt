@@ -1269,7 +1269,33 @@ open class Reviewer :
         )
     }
 
-    private fun rafaelAnelExecutar(acao: String) {
+    /** O card na tela e de certo/errado do site (tipo de nota "Certo/Errado (Concurso)", so com Errei e Facil)? */
+    private fun rafaelCardCertoErrado(): Boolean =
+        try {
+            currentCard
+                ?.note(getColUnsafe)
+                ?.notetype
+                ?.name
+                ?.startsWith(RafaelCeActivity.TIPO) == true
+        } catch (e: Exception) {
+            false
+        }
+
+    private fun rafaelAnelExecutar(acaoEscolhida: String) {
+        // v83: no certo/errado so existem Errei e Facil. Entao o botao de Bom vale Facil e o de Dificil vale Errei
+        // (1 clique para a direita = Facil, 1 clique para a esquerda = Errei). Nos outros cards nada muda.
+        val acao =
+            if (rafaelCardCertoErrado()) {
+                when (acaoEscolhida) {
+                    "resposta_bom" -> "resposta_r4"
+                    "resposta_r2" -> "resposta_r1"
+                    "r3" -> "r4"
+                    "r2" -> "r1"
+                    else -> acaoEscolhida
+                }
+            } else {
+                acaoEscolhida
+            }
         when (acao) {
             "resposta_bom" -> executeCommand(if (isDisplayingAnswer) ViewerCommand.ANSWER_GOOD else ViewerCommand.SHOW_ANSWER, null)
             "resposta_r1" -> executeCommand(if (isDisplayingAnswer) ViewerCommand.ANSWER_AGAIN else ViewerCommand.SHOW_ANSWER, null)
