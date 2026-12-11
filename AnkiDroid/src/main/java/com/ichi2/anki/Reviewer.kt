@@ -965,7 +965,7 @@ open class Reviewer :
             "2 CLIQUES PARA BAIXO" to "desfazer",
             "PRESSIONAR PARA A DIREITA (segure)" to "",
             "PRESSIONAR PARA A ESQUERDA (segure)" to "",
-            "PRESSIONAR PARA BAIXO (segure)" to "",
+            // "pressionar para baixo" ficou de fora: no anel do Rafael ele desliga o Bluetooth
         )
     private var rafaelAnelCabecalho: android.widget.TextView? = null
     private var rafaelAnelPasso = 0
