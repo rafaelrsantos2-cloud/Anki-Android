@@ -659,12 +659,26 @@ open class Reviewer :
             "r4" to "Responder 4 (Fácil)",
             "rolar_baixo" to "Rolar para baixo (devagar)",
             "rolar_cima" to "Rolar para cima (devagar)",
+            "rolar_caixa_baixo" to "Rolar para baixo e marcar a caixa de baixo",
+            "rolar_caixa_cima" to "Rolar para cima e marcar a caixa de cima",
             "caixa_prox" to "Mostrar resposta / ir para a próxima caixa",
             "caixa_ant" to "Mostrar resposta / voltar para a caixa anterior",
             "caixa_abrir" to "Mostrar resposta / abrir e fechar a caixa marcada",
             "desfazer" to "Voltar (desfazer)",
             "sincronizar" to "Sincronizar",
             "nada" to "Nada (ignorar este botão)",
+        )
+
+    private val rafaelAnelPadraoV75 =
+        mapOf(
+            "deslize para baixo" to "rolar_caixa_baixo", // roda para baixo
+            "deslize para cima" to "rolar_caixa_cima", // roda para cima
+            "deslize para a direita" to "resposta_r4", // 1 clique para a direita
+            "tecla MEDIA_PREVIOUS" to "resposta_bom", // 2 cliques para a direita
+            "deslize para a esquerda" to "resposta_r2", // 1 clique para a esquerda
+            "tecla MEDIA_NEXT" to "resposta_r1", // 2 cliques para a esquerda
+            "toque no meio" to "caixa_abrir", // 1 clique para baixo
+            "2x toque no meio" to "desfazer", // 2 cliques para baixo
         )
 
     private fun rafaelAnelToque(ev: MotionEvent) {
@@ -768,10 +782,17 @@ open class Reviewer :
         }
         if (rafaelAnelDialogo != null || rafaelBastaoConferindo || rafaelTrava != null) return
         // v62 mudou o que conta como clique e como deslize: as escolhas da v61 sao zeradas uma vez
-        if (!sharedPrefs().getBoolean("rafaelAnelV62", false)) {
+        // v75: o Rafael definiu o padrao dos botoes (11/12/2026). Vale uma vez em cada aparelho, no lugar do que havia;
+        // depois disso ele pode trocar qualquer botao pelo menu. Os 3 "pressionar" ficam sem acao: o app pergunta.
+        if (!sharedPrefs().getBoolean("rafaelAnelV75", false)) {
             val editor = sharedPrefs().edit()
             sharedPrefs().all.keys.filter { it.startsWith("rafaelAnel_") }.forEach { editor.remove(it) }
-            editor.putBoolean("rafaelAnelV62", true).apply()
+            rafaelAnelPadraoV75.forEach { (botao, acaoPadrao) -> editor.putString("rafaelAnel_$botao", acaoPadrao) }
+            editor
+                .putBoolean("rafaelAnelV62", true)
+                .putBoolean("rafaelAnelV75", true)
+                .putBoolean("rafaelAnelJaTeve", true)
+                .apply()
         }
         if (rafaelPrecisaConferir()) return
         rafaelUltimaAtividadeMs = System.currentTimeMillis()
@@ -967,11 +988,33 @@ open class Reviewer :
             (function () {
                 var l = Array.prototype.filter.call(document.querySelectorAll('summary'), function (s) { return s.getClientRects().length > 0; });
                 var a = window.__rcx;
-                function ir(s) {
+                function marcar(s) {
                     if (a) { a.style.outline = ''; }
                     a = window.__rcx = s;
                     s.style.outline = '3px solid #4fc3f7';
                     s.style.outlineOffset = '3px';
+                }
+                function naTela(s) { var r = s.getBoundingClientRect(); return r.top >= 0 && r.bottom <= window.innerHeight; }
+                function primeiraNaTela(dir) {
+                    for (var k = 0; k < l.length; k++) { var s = l[dir > 0 ? k : l.length - 1 - k]; if (naTela(s)) { return s; } }
+                    return null;
+                }
+                // roda do anel: se a caixa seguinte ja esta na tela, so marca; senao rola a tela e marca a caixa que aparecer
+                function rolar(dir) {
+                    var i = a ? l.indexOf(a) : -1, p = null;
+                    if (i >= 0 && naTela(a)) { p = l[i + dir]; if (p && !naTela(p)) { p = null; } }
+                    else { p = primeiraNaTela(dir); }
+                    if (p) { marcar(p); return; }
+                    window.scrollBy({ top: dir * window.innerHeight * 0.3, behavior: 'smooth' });
+                    setTimeout(function () {
+                        var m = window.__rcx;
+                        if (m && l.indexOf(m) >= 0 && naTela(m)) { return; }
+                        var q = primeiraNaTela(dir);
+                        if (q) { a = m; marcar(q); }
+                    }, 380);
+                }
+                function ir(s) {
+                    marcar(s);
                     window.scrollTo({ top: Math.max(0, s.getBoundingClientRect().top + window.scrollY - window.innerHeight * 0.2), behavior: 'smooth' });
                 }
                 function mover(dir) {
@@ -985,7 +1028,9 @@ open class Reviewer :
                     if (p) { ir(p); } else { window.scrollBy({ top: dir * window.innerHeight * 0.4, behavior: 'smooth' }); }
                 }
                 var c = '$comando';
-                if (c === 'prox') { mover(1); }
+                if (c === 'rolar_prox') { rolar(1); }
+                else if (c === 'rolar_ant') { rolar(-1); }
+                else if (c === 'prox') { mover(1); }
                 else if (c === 'ant') { mover(-1); }
                 else if (c === 'seguir') {
                     if (a && l.indexOf(a) >= 0 && a.parentElement && a.parentElement.tagName === 'DETAILS' && !a.parentElement.open) {
@@ -1018,6 +1063,8 @@ open class Reviewer :
             "r4" -> executeCommand(ViewerCommand.ANSWER_EASY, null)
             "rolar_baixo" -> webView?.evaluateJavascript("window.scrollBy({top:window.innerHeight*0.3,behavior:'smooth'})", null)
             "rolar_cima" -> webView?.evaluateJavascript("window.scrollBy({top:-window.innerHeight*0.3,behavior:'smooth'})", null)
+            "rolar_caixa_baixo" -> rafaelAnelCaixa("rolar_prox")
+            "rolar_caixa_cima" -> rafaelAnelCaixa("rolar_ant")
             // na pergunta, os botoes das caixas mostram a resposta; na resposta, mexem nas caixas
             "caixa_prox" -> if (isDisplayingAnswer) rafaelAnelCaixa("prox") else executeCommand(ViewerCommand.SHOW_ANSWER, null)
             "caixa_ant" -> if (isDisplayingAnswer) rafaelAnelCaixa("ant") else executeCommand(ViewerCommand.SHOW_ANSWER, null)
