@@ -699,7 +699,13 @@ open class Reviewer :
     private val rafaelAnelPendentes = ArrayList<String>()
     private val rafaelAnelJuntar = Runnable {
         // giro rapido da rodinha manda o mesmo sinal varias vezes coladas: conta como um so
-        val junto = rafaelAnelPendentes.distinct().joinToString(" + ")
+        // dois toques iguais seguidos (2 cliques para baixo no anel) viram um sinal proprio: "2x toque ..."
+        val junto =
+            if (rafaelAnelPendentes.size >= 2 && rafaelAnelPendentes.distinct().size == 1 && rafaelAnelPendentes[0].startsWith("toque")) {
+                "2x " + rafaelAnelPendentes[0]
+            } else {
+                rafaelAnelPendentes.distinct().joinToString(" + ")
+            }
         rafaelAnelPendentes.clear()
         if (junto.isNotEmpty()) rafaelAnelSinalJunto(junto)
     }
@@ -711,7 +717,8 @@ open class Reviewer :
     private fun rafaelAnelSinal(sinal: String) {
         rafaelAnelPendentes.add(sinal)
         window.decorView.removeCallbacks(rafaelAnelJuntar)
-        window.decorView.postDelayed(rafaelAnelJuntar, 90)
+        // o toque espera um pouco mais, porque o segundo toque dos 2 cliques chega uns 170 ms depois
+        window.decorView.postDelayed(rafaelAnelJuntar, if (sinal.startsWith("toque")) 300L else 90L)
     }
 
     private fun rafaelAnelSinalJunto(sinal: String) {
