@@ -722,76 +722,34 @@ open class Reviewer :
     }
 
     /**
-     * O anel tem 2 modos, e cada um manda sinais diferentes para o mesmo botao. Aqui o modo 2 e traduzido
-     * para os sinais do modo 1, para os dois modos usarem o mesmo padrao de botoes.
-     * O modo e descoberto pelos sinais que so existem em um deles (e fica guardado).
+     * O anel tem 2 modos, e cada um manda sinais diferentes para o mesmo botao. No AnkiDroid Rafael so vale o modo 1:
+     * no modo 2 o anel nao faz nada. O modo e descoberto pelos sinais que so existem em um deles (e fica guardado).
      */
-    private fun rafaelAnelTraduzir(sinal: String): String {
+    private fun rafaelAnelNoModo2(sinal: String): Boolean {
         val antes = sharedPrefs().getBoolean("rafaelAnelModo2", false)
         val modo2 =
             when {
-                sinal.contains("ZOOM_") || sinal.contains("tecla UNKNOWN") || sinal == "toque em cima" -> true
+                sinal.contains("ZOOM_") || sinal.contains("tecla UNKNOWN") -> true
                 sinal.startsWith("deslize para a ") || sinal.contains("VOLUME_") -> false
                 else -> antes
             }
         if (modo2 != antes) sharedPrefs().edit().putBoolean("rafaelAnelModo2", modo2).apply()
-        if (!modo2) return sinal
-        return when {
-            sinal.contains("tecla UNKNOWN") -> "2x toque no meio" // 2 cliques para baixo
-            sinal == "tecla ZOOM_OUT" -> "deslize para a direita" // 1 clique para a direita
-            sinal == "tecla ZOOM_IN" -> "deslize para a esquerda" // 1 clique para a esquerda
-            sinal == "tecla MEDIA_NEXT" -> "tecla MEDIA_PREVIOUS" // 2 cliques para a direita
-            sinal == "tecla MEDIA_PREVIOUS" -> "tecla MEDIA_NEXT" // 2 cliques para a esquerda
-            sinal == "toque em cima" -> "tecla VOLUME_DOWN" // pressionar para a esquerda
-            else -> sinal
-        }
+        return modo2
     }
 
-    // modo 2: "pressionar" chega como o sinal de 1 clique repetido a cada meio segundo, mais ou menos.
-    // Por isso o clique espera um pouco: se o mesmo sinal repetir, era pressionar (e vale uma vez so).
-    private var rafaelAnelEspera: String? = null
-    private var rafaelAnelUltimoBruto = ""
-    private var rafaelAnelUltimoBrutoMs = 0L
-    private val rafaelAnelSoltarClique =
-        Runnable {
-            val clique = rafaelAnelEspera
-            rafaelAnelEspera = null
-            if (clique != null) rafaelAnelEntregar(clique, rafaelAnelTraduzir(clique))
-        }
-    private val rafaelAnelPressionar =
-        mapOf(
-            "tecla ZOOM_OUT" to "tecla VOLUME_UP", // pressionar para a direita
-            "tecla ZOOM_IN" to "tecla VOLUME_DOWN", // pressionar para a esquerda
-            "toque no meio" to "tecla MEDIA_PLAY_PAUSE", // pressionar para baixo
-        )
+    private var rafaelAnelAvisoModo2Ms = 0L
 
     private fun rafaelAnelSinalJunto(bruto: String) {
-        val sinal = rafaelAnelTraduzir(bruto)
-        val pressionar = rafaelAnelPressionar[bruto]
-        if (pressionar == null || !sharedPrefs().getBoolean("rafaelAnelModo2", false)) {
-            // chegou outro botao: o clique que estava esperando vale como clique, antes deste
-            window.decorView.removeCallbacks(rafaelAnelSoltarClique)
-            rafaelAnelSoltarClique.run()
-            rafaelAnelUltimoBruto = ""
-            rafaelAnelEntregar(bruto, sinal)
-            return
-        }
-        val agora = android.os.SystemClock.uptimeMillis()
-        val repetiu = bruto == rafaelAnelUltimoBruto && agora - rafaelAnelUltimoBrutoMs < 900
-        rafaelAnelUltimoBruto = bruto
-        rafaelAnelUltimoBrutoMs = agora
-        window.decorView.removeCallbacks(rafaelAnelSoltarClique)
-        if (repetiu) {
-            // primeira repeticao: e pressionar. As seguintes (continua segurando) nao fazem nada
-            if (rafaelAnelEspera != null) {
-                rafaelAnelEspera = null
-                rafaelAnelEntregar("$bruto (pressionando)", pressionar)
+        // a tela de teste continua mostrando tudo, nos dois modos
+        if (rafaelAnelNoModo2(bruto) && rafaelAnelTeste == null) {
+            val agora = android.os.SystemClock.uptimeMillis()
+            if (agora - rafaelAnelAvisoModo2Ms > 5000) {
+                rafaelAnelAvisoModo2Ms = agora
+                showSnackbar("Anel no modo 2 (desligado no Anki). Troque para o modo 1 e d\u00ea 1 clique para o lado.", Snackbar.LENGTH_LONG)
             }
             return
         }
-        rafaelAnelSoltarClique.run()
-        rafaelAnelEspera = bruto
-        window.decorView.postDelayed(rafaelAnelSoltarClique, 850L)
+        rafaelAnelEntregar(bruto, bruto)
     }
 
     private fun rafaelAnelEntregar(
