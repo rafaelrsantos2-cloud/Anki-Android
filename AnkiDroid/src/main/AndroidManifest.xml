@@ -120,7 +120,20 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="ankirafael" android:host="filtro" />
             </intent-filter>
-        </activity>        <activity
+        </activity>
+        <!-- AnkiDroid Rafael: link da tela de certo/errado do site que importa a selecao e abre a revisao (so treino) -->
+        <activity
+            android:name="com.ichi2.anki.RafaelCeActivity"
+            android:theme="@style/Theme.Rafael.Transparente"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="ankirafael" android:host="ce" />
+            </intent-filter>
+        </activity>
+        <activity
             android:name="com.ichi2.anki.IntentHandler"
             android:configChanges="keyboardHidden|orientation|screenSize"
             android:theme="@android:style/Theme.Translucent.NoTitleBar"
