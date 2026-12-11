@@ -705,6 +705,7 @@ open class Reviewer :
             "tecla MEDIA_PREVIOUS" to "resposta_r1", // 2 cliques para a esquerda
             "toque no meio" to "caixa_abrir", // 1 clique para baixo
             "2x toque no meio" to "desfazer", // 2 cliques para baixo
+            "tecla VOLUME_DOWN" to "pular", // pressionar para a direita
             // aparelho deitado
             "deslize para a esquerda (deitado)" to "rolar_caixa_baixo",
             "deslize para a direita (deitado)" to "rolar_caixa_cima",
@@ -714,6 +715,7 @@ open class Reviewer :
             "tecla MEDIA_PREVIOUS (deitado)" to "resposta_r1",
             "toque no meio (deitado)" to "caixa_abrir",
             "2x toque no meio (deitado)" to "desfazer",
+            "tecla VOLUME_DOWN (deitado)" to "pular",
         )
 
     private fun rafaelAnelToque(ev: MotionEvent) {
@@ -841,6 +843,7 @@ open class Reviewer :
                 .putBoolean("rafaelAnelV62", true)
                 .putBoolean("rafaelAnelV78", true)
                 .putBoolean("rafaelAnelV79", true)
+                .putBoolean("rafaelAnelV82", true)
                 .putBoolean("rafaelAnelJaTeve", true)
                 .apply()
         }
@@ -855,6 +858,15 @@ open class Reviewer :
                 }
             }
             editor.putBoolean("rafaelAnelV79", true).apply()
+        }
+        // v82 (pedido do Rafael, 11/12/2026): pressionar para a direita pula o card. Entra uma vez em quem ja tinha o padrao
+        if (!sharedPrefs().getBoolean("rafaelAnelV82", false)) {
+            sharedPrefs()
+                .edit()
+                .putString("rafaelAnel_tecla VOLUME_DOWN", "pular")
+                .putString("rafaelAnel_tecla VOLUME_DOWN (deitado)", "pular")
+                .putBoolean("rafaelAnelV82", true)
+                .apply()
         }
         if (rafaelPrecisaConferir()) return
         rafaelUltimaAtividadeMs = System.currentTimeMillis()
@@ -1098,6 +1110,7 @@ open class Reviewer :
             .putBoolean("rafaelAnelV62", true)
             .putBoolean("rafaelAnelV78", true)
             .putBoolean("rafaelAnelV79", true)
+            .putBoolean("rafaelAnelV82", true)
             .putBoolean("rafaelAnelJaTeve", true)
             .putBoolean("rafaelAnelModo2", false)
             .apply()
