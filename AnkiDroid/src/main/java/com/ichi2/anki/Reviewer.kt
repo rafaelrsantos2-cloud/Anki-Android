@@ -146,8 +146,8 @@ import com.ichi2.utils.ViewGroupUtils.setRenderWorkaround
 import com.ichi2.utils.cancelable
 import com.ichi2.utils.dp
 import com.ichi2.utils.iconAlpha
-import com.ichi2.utils.input
 import com.ichi2.utils.increaseHorizontalPaddingOfOverflowMenuIcons
+import com.ichi2.utils.input
 import com.ichi2.utils.message
 import com.ichi2.utils.negativeButton
 import com.ichi2.utils.neutralButton
@@ -414,11 +414,15 @@ open class Reviewer :
             }
             // do mais antigo ao mais recente, abrindo no mais recente
             val ordem = existentes.reversed()
-            showSnackbar("Depois da sincroniza\u00e7\u00e3o n\u00e3o d\u00e1 para desfazer: abrindo os \u00faltimos cards", Snackbar.LENGTH_SHORT)
+            showSnackbar(
+                "Depois da sincroniza\u00e7\u00e3o n\u00e3o d\u00e1 para desfazer: abrindo os \u00faltimos cards",
+                Snackbar.LENGTH_SHORT,
+            )
             startActivity(
                 com.ichi2.anki.previewer.PreviewerFragment.getIntent(
                     this@Reviewer,
-                    com.ichi2.anki.browser.IdsFile(cacheDir, ordem),
+                    com.ichi2.anki.browser
+                        .IdsFile(cacheDir, ordem),
                     ordem.size - 1,
                 ),
             )
@@ -522,7 +526,11 @@ open class Reviewer :
                 val depois = antes?.let { a -> withCol { runCatching { getCard(a.first) }.getOrNull() }?.let { it.id to it.mod } }
                 if (manual || antes == null || antes != depois) {
                     updateCardAndRedraw()
-                    if (!manual && antes != null) showSnackbar("Atualizado com o que voc\u00ea fez em outro aparelho", Snackbar.LENGTH_SHORT)
+                    if (!manual &&
+                        antes != null
+                    ) {
+                        showSnackbar("Atualizado com o que voc\u00ea fez em outro aparelho", Snackbar.LENGTH_SHORT)
+                    }
                 }
                 rafaelDefinirSyncPendente(false)
                 rafaelSyncOk = true
@@ -625,7 +633,21 @@ open class Reviewer :
         if (ev.actionMasked == MotionEvent.ACTION_SCROLL) {
             val v = ev.getAxisValue(MotionEvent.AXIS_VSCROLL)
             val h = ev.getAxisValue(MotionEvent.AXIS_HSCROLL)
-            rafaelAnotarSinal("rolagem v=${if (v > 0) "+" else if (v < 0) "-" else "0"} h=${if (h > 0) "+" else if (h < 0) "-" else "0"} ${rafaelDispositivo(ev)}")
+            rafaelAnotarSinal(
+                "rolagem v=${if (v > 0) {
+                    "+"
+                } else if (v < 0) {
+                    "-"
+                } else {
+                    "0"
+                }} h=${if (h > 0) {
+                    "+"
+                } else if (h < 0) {
+                    "-"
+                } else {
+                    "0"
+                }} ${rafaelDispositivo(ev)}",
+            )
         } else if (ev.actionMasked != MotionEvent.ACTION_HOVER_MOVE) {
             rafaelAnotarSinal("movimento acao=${ev.actionMasked} ${rafaelDispositivo(ev)}")
         }
@@ -723,18 +745,21 @@ open class Reviewer :
     }
 
     private val rafaelAnelPendentes = ArrayList<String>()
-    private val rafaelAnelJuntar = Runnable {
-        // giro rapido da rodinha manda o mesmo sinal varias vezes coladas: conta como um so
-        // dois toques iguais seguidos (2 cliques para baixo no anel) viram um sinal proprio: "2x toque ..."
-        val junto =
-            if (rafaelAnelPendentes.size >= 2 && rafaelAnelPendentes.distinct().size == 1 && rafaelAnelPendentes[0].startsWith("toque")) {
-                "2x " + rafaelAnelPendentes[0]
-            } else {
-                rafaelAnelPendentes.distinct().joinToString(" + ")
-            }
-        rafaelAnelPendentes.clear()
-        if (junto.isNotEmpty()) rafaelAnelSinalJunto(junto)
-    }
+    private val rafaelAnelJuntar =
+        Runnable {
+            // giro rapido da rodinha manda o mesmo sinal varias vezes coladas: conta como um so
+            // dois toques iguais seguidos (2 cliques para baixo no anel) viram um sinal proprio: "2x toque ..."
+            val junto =
+                if (rafaelAnelPendentes.size >= 2 && rafaelAnelPendentes.distinct().size == 1 &&
+                    rafaelAnelPendentes[0].startsWith("toque")
+                ) {
+                    "2x " + rafaelAnelPendentes[0]
+                } else {
+                    rafaelAnelPendentes.distinct().joinToString(" + ")
+                }
+            rafaelAnelPendentes.clear()
+            if (junto.isNotEmpty()) rafaelAnelSinalJunto(junto)
+        }
 
     /**
      * Alguns botoes do anel mandam dois ou tres sinais colados (ex.: deslize + tecla + toque em menos de 50 ms).
@@ -775,7 +800,10 @@ open class Reviewer :
             val agora = android.os.SystemClock.uptimeMillis()
             if (agora - rafaelAnelAvisoModo2Ms > 5000) {
                 rafaelAnelAvisoModo2Ms = agora
-                showSnackbar("Anel no modo 2 (desligado no Anki). Troque para o modo 1 e d\u00ea 1 clique para o lado.", Snackbar.LENGTH_LONG)
+                showSnackbar(
+                    "Anel no modo 2 (desligado no Anki). Troque para o modo 1 e d\u00ea 1 clique para o lado.",
+                    Snackbar.LENGTH_LONG,
+                )
             }
             return
         }
@@ -803,7 +831,10 @@ open class Reviewer :
         // depois disso ele pode trocar qualquer botao pelo menu. Os 3 "pressionar" ficam sem acao: o app pergunta.
         if (!sharedPrefs().getBoolean("rafaelAnelV78", false)) {
             val editor = sharedPrefs().edit()
-            sharedPrefs().all.keys.filter { it.startsWith("rafaelAnel_") }.forEach { editor.remove(it) }
+            sharedPrefs()
+                .all.keys
+                .filter { it.startsWith("rafaelAnel_") }
+                .forEach { editor.remove(it) }
             rafaelAnelPadraoV75.forEach { (botao, acaoPadrao) -> editor.putString("rafaelAnel_$botao", acaoPadrao) }
             editor
                 .putBoolean("rafaelAnelV62", true)
@@ -865,7 +896,11 @@ open class Reviewer :
         dialogo.setCanceledOnTouchOutside(false)
         lista.setOnItemClickListener { _, _, posicao, _ ->
             rafaelAnelAcoes.getOrNull(posicao)?.let { (codigo, nome) ->
-                sharedPrefs().edit().putString("rafaelAnel_$sinal", codigo).putBoolean("rafaelAnelJaTeve", true).apply()
+                sharedPrefs()
+                    .edit()
+                    .putString("rafaelAnel_$sinal", codigo)
+                    .putBoolean("rafaelAnelJaTeve", true)
+                    .apply()
                 RafaelAnelPadrao.salvar()
                 showSnackbar("Anel: $sinal → $nome", Snackbar.LENGTH_SHORT)
             }
@@ -943,7 +978,8 @@ open class Reviewer :
                 setOnClickListener {
                     val medidas = resources.displayMetrics
                     RafaelRelatorio.registrar(
-                        "Teste do anel (${if (rafaelAnelDeitado()) "deitado" else "em pe"}, tela ${medidas.widthPixels}x${medidas.heightPixels}):\n" + texto.text,
+                        "Teste do anel (${if (rafaelAnelDeitado()) "deitado" else "em pe"}, tela ${medidas.widthPixels}x${medidas.heightPixels}):\n" +
+                            texto.text,
                     )
                     window.decorView.removeCallbacks(rafaelAnelAvancar)
                     rafaelAnelCabecalho = null
@@ -1022,7 +1058,9 @@ open class Reviewer :
         val deitado = rafaelAnelDeitado()
         val prefs = sharedPrefs()
         val editor = prefs.edit()
-        prefs.all.keys.filter { it.startsWith("rafaelAnel_") && it.endsWith(" (deitado)") == deitado }.forEach { editor.remove(it) }
+        prefs.all.keys
+            .filter { it.startsWith("rafaelAnel_") && it.endsWith(" (deitado)") == deitado }
+            .forEach { editor.remove(it) }
         val usados = HashMap<String, String>()
         val nomes = rafaelAnelAcoes.toMap()
         val resumo = StringBuilder()
@@ -1058,7 +1096,10 @@ open class Reviewer :
     /** Lista o que cada sinal do anel faz hoje; tocar em um apaga so aquela escolha (o app pergunta de novo no proximo aperto) */
     private fun rafaelAnelReconfigurar() {
         val prefs = sharedPrefs()
-        val sinais = prefs.all.keys.filter { it.startsWith("rafaelAnel_") }.sorted()
+        val sinais =
+            prefs.all.keys
+                .filter { it.startsWith("rafaelAnel_") }
+                .sorted()
         val nomes = rafaelAnelAcoes.toMap()
         val linhas =
             sinais.map { chave -> chave.removePrefix("rafaelAnel_") + "\n\u2192 " + (nomes[prefs.getString(chave, "")] ?: "?") } +
@@ -2676,6 +2717,7 @@ open class Reviewer :
         easeButton4!!.setVisibility(View.VISIBLE)
         easeButton3!!.requestFocus()
         if (rafaelBarraVertical) aplicarNumerosNaBarraDireita()
+        rafaelSoDoisBotoesNoCertoErrado()
 
         // Show next review time
         if (shouldShowNextReviewTime()) {
@@ -2689,7 +2731,29 @@ open class Reviewer :
                 easeButton3!!.nextTime = labels[2]
                 easeButton4!!.nextTime = labels[3]
                 if (rafaelBarraVertical) aplicarNumerosNaBarraDireita(labels)
+                rafaelSoDoisBotoesNoCertoErrado()
             }
+        }
+    }
+
+    /**
+     * AnkiDroid Rafael (v80): nos cards de certo/errado do site (tipo de nota "Certo/Errado (Concurso)")
+     * ficam so 2 botoes de resposta: Errei (1) e Facil (4). Nos outros cards, os 4 de sempre.
+     */
+    private fun rafaelSoDoisBotoesNoCertoErrado() {
+        val certoErrado =
+            try {
+                currentCard
+                    ?.note(getColUnsafe)
+                    ?.notetype
+                    ?.name
+                    ?.startsWith(RafaelCeActivity.TIPO) == true
+            } catch (e: Exception) {
+                false
+            }
+        if (certoErrado) {
+            easeButton2?.hide()
+            easeButton3?.hide()
         }
     }
 
@@ -3182,7 +3246,10 @@ open class Reviewer :
         flag: Flag,
     ) {
         launchCatchingTask {
-            val html = android.text.TextUtils.htmlEncode(texto).replace("\n", "<br>")
+            val html =
+                android.text.TextUtils
+                    .htmlEncode(texto)
+                    .replace("\n", "<br>")
             undoableOp(this@Reviewer) {
                 val note = getNote(card.nid)
                 note.setItem(CAMPO_CORRECAO, html)
