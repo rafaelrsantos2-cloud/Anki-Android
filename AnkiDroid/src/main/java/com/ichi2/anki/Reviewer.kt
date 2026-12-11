@@ -688,7 +688,24 @@ open class Reviewer :
         }
     }
 
+    private val rafaelAnelPendentes = ArrayList<String>()
+    private val rafaelAnelJuntar = Runnable {
+        val junto = rafaelAnelPendentes.joinToString(" + ")
+        rafaelAnelPendentes.clear()
+        if (junto.isNotEmpty()) rafaelAnelSinalJunto(junto)
+    }
+
+    /**
+     * Alguns botoes do anel mandam dois ou tres sinais colados (ex.: deslize + tecla + toque em menos de 50 ms).
+     * Os sinais que chegam com menos de 90 ms entre si viram um sinal so, para o botao ter uma unica acao.
+     */
     private fun rafaelAnelSinal(sinal: String) {
+        rafaelAnelPendentes.add(sinal)
+        window.decorView.removeCallbacks(rafaelAnelJuntar)
+        window.decorView.postDelayed(rafaelAnelJuntar, 90)
+    }
+
+    private fun rafaelAnelSinalJunto(sinal: String) {
         // tela de teste aberta: so mostra na tela o que chegou, com o intervalo desde o sinal anterior
         rafaelAnelTeste?.let { texto ->
             val agora = android.os.SystemClock.uptimeMillis()
