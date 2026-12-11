@@ -639,6 +639,7 @@ open class Reviewer :
     private var rafaelAnelX = 0f
     private var rafaelAnelY = 0f
     private var rafaelAnelDialogo: AlertDialog? = null
+    private var rafaelAnelBrutos = 0
 
     private fun rafaelEhAnel(ev: android.view.InputEvent): Boolean = ev.device?.name?.contains("JX-11", ignoreCase = true) == true
 
@@ -669,9 +670,17 @@ open class Reviewer :
             MotionEvent.ACTION_UP -> {
                 val dx = ev.rawX - rafaelAnelX
                 val dy = ev.rawY - rafaelAnelY
+                // medidas reais dos primeiros sinais, para ajustar pelo relatorio se precisar
+                if (rafaelAnelBrutos < 25) {
+                    rafaelAnelBrutos++
+                    RafaelRelatorio.registrar(
+                        "Anel bruto: x=${rafaelAnelX.toInt()} y=${rafaelAnelY.toInt()} dx=${dx.toInt()} dy=${dy.toInt()} ms=${ev.eventTime - ev.downTime}",
+                    )
+                }
+                // a rodinha manda arrastos bem curtos: qualquer movimento de 4 px ja conta como deslize, nao como clique
                 val sinal =
                     when {
-                        kotlin.math.abs(dx) < 30 && kotlin.math.abs(dy) < 30 ->
+                        kotlin.math.abs(dx) < 4 && kotlin.math.abs(dy) < 4 ->
                             if (rafaelAnelY < resources.displayMetrics.heightPixels * 0.35f) "toque em cima" else "toque no meio"
                         kotlin.math.abs(dy) >= kotlin.math.abs(dx) -> if (dy < 0) "deslize para cima" else "deslize para baixo"
                         else -> if (dx < 0) "deslize para a esquerda" else "deslize para a direita"
@@ -683,6 +692,12 @@ open class Reviewer :
 
     private fun rafaelAnelSinal(sinal: String) {
         if (rafaelAnelDialogo != null || rafaelBastaoConferindo || rafaelTrava != null) return
+        // v62 mudou o que conta como clique e como deslize: as escolhas da v61 sao zeradas uma vez
+        if (!sharedPrefs().getBoolean("rafaelAnelV62", false)) {
+            val editor = sharedPrefs().edit()
+            sharedPrefs().all.keys.filter { it.startsWith("rafaelAnel_") }.forEach { editor.remove(it) }
+            editor.putBoolean("rafaelAnelV62", true).apply()
+        }
         if (rafaelPrecisaConferir()) return
         rafaelUltimaAtividadeMs = System.currentTimeMillis()
         val acao = sharedPrefs().getString("rafaelAnel_$sinal", null)
