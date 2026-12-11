@@ -578,8 +578,64 @@ open class Reviewer :
         return true
     }
 
+    // region AnkiDroid Rafael: diagnostico do anel Bluetooth (JX-11): anota no relatorio do site o que cada botao manda.
+    // Nao muda nada no comportamento; cada tipo de sinal e anotado uma vez por sessao.
+
+    private val rafaelSinaisVistos = HashSet<String>()
+    private var rafaelDiagX = 0f
+    private var rafaelDiagY = 0f
+
+    private fun rafaelAnotarSinal(descricao: String) {
+        if (rafaelSinaisVistos.size < 80 && rafaelSinaisVistos.add(descricao)) RafaelRelatorio.registrar("Anel: $descricao")
+    }
+
+    private fun rafaelDispositivo(ev: android.view.InputEvent): String {
+        val d = ev.device
+        val externo = if (Build.VERSION.SDK_INT >= 29) d?.isExternal == true else false
+        return "disp=\"${d?.name ?: "?"}\" fonte=0x${Integer.toHexString(ev.source)} externo=$externo"
+    }
+
+    private fun rafaelDiagToque(ev: MotionEvent) {
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                rafaelDiagX = ev.rawX
+                rafaelDiagY = ev.rawY
+                rafaelAnotarSinal("toque ${rafaelDispositivo(ev)} ferramenta=${ev.getToolType(0)} botoes=${ev.buttonState}")
+            }
+            MotionEvent.ACTION_UP -> {
+                val d = ev.device
+                val externo = if (Build.VERSION.SDK_INT >= 29) d?.isExternal == true else false
+                if (externo || !ev.isFromSource(android.view.InputDevice.SOURCE_TOUCHSCREEN)) {
+                    val dx = ev.rawX - rafaelDiagX
+                    val dy = ev.rawY - rafaelDiagY
+                    val direcao =
+                        when {
+                            kotlin.math.abs(dx) < 30 && kotlin.math.abs(dy) < 30 -> "parado (clique)"
+                            kotlin.math.abs(dy) >= kotlin.math.abs(dx) -> if (dy < 0) "para cima" else "para baixo"
+                            else -> if (dx < 0) "para a esquerda" else "para a direita"
+                        }
+                    rafaelAnotarSinal("deslize $direcao em x=${rafaelDiagX.toInt()} y=${rafaelDiagY.toInt()} ${rafaelDispositivo(ev)}")
+                }
+            }
+        }
+    }
+
+    override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {
+        if (ev.actionMasked == MotionEvent.ACTION_SCROLL) {
+            val v = ev.getAxisValue(MotionEvent.AXIS_VSCROLL)
+            val h = ev.getAxisValue(MotionEvent.AXIS_HSCROLL)
+            rafaelAnotarSinal("rolagem v=${if (v > 0) "+" else if (v < 0) "-" else "0"} h=${if (h > 0) "+" else if (h < 0) "-" else "0"} ${rafaelDispositivo(ev)}")
+        } else if (ev.actionMasked != MotionEvent.ACTION_HOVER_MOVE) {
+            rafaelAnotarSinal("movimento acao=${ev.actionMasked} ${rafaelDispositivo(ev)}")
+        }
+        return super.dispatchGenericMotionEvent(ev)
+    }
+
+    // endregion
+
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         val acao = ev.actionMasked
+        rafaelDiagToque(ev)
         if (rafaelEngolirGesto && acao != MotionEvent.ACTION_DOWN) {
             if (acao == MotionEvent.ACTION_UP || acao == MotionEvent.ACTION_CANCEL) rafaelEngolirGesto = false
             return true
@@ -594,6 +650,9 @@ open class Reviewer :
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+            rafaelAnotarSinal("tecla ${KeyEvent.keyCodeToString(event.keyCode)} ${rafaelDispositivo(event)}")
+        }
         if (event.keyCode == KeyEvent.KEYCODE_BACK) return super.dispatchKeyEvent(event)
         if (rafaelBastaoConferindo || rafaelTrava != null) return true
         if (event.action == KeyEvent.ACTION_DOWN && rafaelPrecisaConferir()) return true
