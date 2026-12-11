@@ -117,6 +117,10 @@
         </menu>
     </item>
     <item
+        android:id="@+id/action_rafael_anel_teste"
+        android:title="Anel JX-11: teste dos bot&#245;es"
+        ankidroid:showAsAction="never"/>
+    <item
         android:id="@+id/action_rafael_anel"
         android:title="Anel JX-11: escolher os bot&#245;es de novo"
         ankidroid:showAsAction="never"/>

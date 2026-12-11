@@ -689,12 +689,15 @@ open class Reviewer :
     }
 
     private fun rafaelAnelSinal(sinal: String) {
-        // teste do anel: anota cada sinal com o intervalo (ms) desde o anterior, ate 150 por abertura do app
-        if (RafaelRelatorio.sinaisDoAnel < 150) {
-            RafaelRelatorio.sinaisDoAnel++
+        // tela de teste aberta: so mostra na tela o que chegou, com o intervalo desde o sinal anterior
+        rafaelAnelTeste?.let { texto ->
             val agora = android.os.SystemClock.uptimeMillis()
-            RafaelRelatorio.registrar("Anel sinal: $sinal (+${agora - RafaelRelatorio.ultimoSinalDoAnel} ms)")
+            val intervalo = if (RafaelRelatorio.ultimoSinalDoAnel == 0L) 0L else agora - RafaelRelatorio.ultimoSinalDoAnel
             RafaelRelatorio.ultimoSinalDoAnel = agora
+            RafaelRelatorio.sinaisDoAnel++
+            texto.append("${RafaelRelatorio.sinaisDoAnel}. $sinal  (+$intervalo ms)\n")
+            (texto.parent as? android.widget.ScrollView)?.let { rolagem -> rolagem.post { rolagem.fullScroll(View.FOCUS_DOWN) } }
+            return
         }
         if (rafaelAnelDialogo != null || rafaelBastaoConferindo || rafaelTrava != null) return
         // v62 mudou o que conta como clique e como deslize: as escolhas da v61 sao zeradas uma vez
@@ -736,6 +739,52 @@ open class Reviewer :
         }
         rafaelAnelDialogo = dialogo
         dialogo.show()
+    }
+
+    private var rafaelAnelTeste: android.widget.TextView? = null
+
+    /** Tela de teste: mostra cada sinal do anel na hora; ao fechar, manda a lista para o relatorio */
+    private fun rafaelAnelAbrirTeste() {
+        if (rafaelAnelTeste != null) return
+        val d = resources.displayMetrics.density
+        val fundo =
+            android.util.TypedValue().let { tv ->
+                if (theme.resolveAttribute(android.R.attr.colorBackground, tv, true)) tv.data else android.graphics.Color.BLACK
+            }
+        val caixa =
+            LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setBackgroundColor(fundo)
+                isClickable = true
+                elevation = 64 * d
+                setPadding((16 * d).toInt(), (48 * d).toInt(), (16 * d).toInt(), (16 * d).toInt())
+            }
+        caixa.addView(
+            android.widget.TextView(this).apply {
+                text = "Teste do anel: aperte um bot\u00e3o por vez e veja o que aparece. Feche com o dedo."
+                textSize = 15f
+            },
+        )
+        val texto = android.widget.TextView(this).apply { textSize = 15f }
+        val rolagem = android.widget.ScrollView(this).apply { addView(texto) }
+        caixa.addView(rolagem, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        caixa.addView(
+            android.widget.Button(this).apply {
+                text = "Fechar e enviar"
+                isAllCaps = false
+                // o anel injeta toques na tela: so o dedo fecha
+                setOnTouchListener { _, evento -> rafaelEhAnel(evento) }
+                setOnClickListener {
+                    RafaelRelatorio.registrar("Teste do anel:\n" + texto.text)
+                    (caixa.parent as? ViewGroup)?.removeView(caixa)
+                    rafaelAnelTeste = null
+                }
+            },
+        )
+        RafaelRelatorio.sinaisDoAnel = 0
+        RafaelRelatorio.ultimoSinalDoAnel = 0L
+        addContentView(caixa, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        rafaelAnelTeste = texto
     }
 
     private fun rafaelAnelReconfigurar() {
@@ -1592,6 +1641,7 @@ open class Reviewer :
                     }.show()
             }
             R.id.action_rafael_anel -> rafaelAnelReconfigurar()
+            R.id.action_rafael_anel_teste -> rafaelAnelAbrirTeste()
             R.id.action_rafael_assunto -> rafaelAbrirAssunto()
             R.id.action_corrigir_card -> {
                 Timber.i("Reviewer:: Corrigir card button pressed")
