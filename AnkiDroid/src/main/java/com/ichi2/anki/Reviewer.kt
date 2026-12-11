@@ -669,16 +669,28 @@ open class Reviewer :
             "nada" to "Nada (ignorar este botão)",
         )
 
+    // Padrao que o Rafael gravou pelo roteiro no tablet em 11/12/2026 (v77) e aprovou: vale de fabrica desde a v78.
+    // Em pe e deitado mandam sinais diferentes (o deslize gira com a tela), por isso ha um conjunto para cada posicao.
     private val rafaelAnelPadraoV75 =
         mapOf(
-            "deslize para baixo" to "rolar_caixa_baixo", // roda para baixo
-            "deslize para cima" to "rolar_caixa_cima", // roda para cima
-            "deslize para a direita" to "resposta_r4", // 1 clique para a direita
-            "tecla MEDIA_PREVIOUS" to "resposta_bom", // 2 cliques para a direita
-            "deslize para a esquerda" to "resposta_r2", // 1 clique para a esquerda
-            "tecla MEDIA_NEXT" to "resposta_r1", // 2 cliques para a esquerda
+            // aparelho em pe
+            "deslize para cima" to "rolar_caixa_baixo", // roda para baixo
+            "deslize para baixo" to "rolar_caixa_cima", // roda para cima
+            "deslize para a esquerda" to "resposta_r4", // 1 clique para a direita
+            "tecla MEDIA_NEXT" to "resposta_bom", // 2 cliques para a direita
+            "deslize para a direita" to "resposta_r2", // 1 clique para a esquerda
+            "tecla MEDIA_PREVIOUS" to "resposta_r1", // 2 cliques para a esquerda
             "toque no meio" to "caixa_abrir", // 1 clique para baixo
             "2x toque no meio" to "desfazer", // 2 cliques para baixo
+            // aparelho deitado
+            "deslize para a esquerda (deitado)" to "rolar_caixa_baixo",
+            "deslize para a direita (deitado)" to "rolar_caixa_cima",
+            "deslize para baixo (deitado)" to "resposta_r4",
+            "tecla MEDIA_NEXT (deitado)" to "resposta_bom",
+            "deslize para cima (deitado)" to "resposta_r2",
+            "tecla MEDIA_PREVIOUS (deitado)" to "resposta_r1",
+            "toque no meio (deitado)" to "caixa_abrir",
+            "2x toque no meio (deitado)" to "desfazer",
         )
 
     private fun rafaelAnelToque(ev: MotionEvent) {
@@ -789,13 +801,13 @@ open class Reviewer :
         // v62 mudou o que conta como clique e como deslize: as escolhas da v61 sao zeradas uma vez
         // v75: o Rafael definiu o padrao dos botoes (11/12/2026). Vale uma vez em cada aparelho, no lugar do que havia;
         // depois disso ele pode trocar qualquer botao pelo menu. Os 3 "pressionar" ficam sem acao: o app pergunta.
-        if (!sharedPrefs().getBoolean("rafaelAnelV75", false)) {
+        if (!sharedPrefs().getBoolean("rafaelAnelV78", false)) {
             val editor = sharedPrefs().edit()
             sharedPrefs().all.keys.filter { it.startsWith("rafaelAnel_") }.forEach { editor.remove(it) }
             rafaelAnelPadraoV75.forEach { (botao, acaoPadrao) -> editor.putString("rafaelAnel_$botao", acaoPadrao) }
             editor
                 .putBoolean("rafaelAnelV62", true)
-                .putBoolean("rafaelAnelV75", true)
+                .putBoolean("rafaelAnelV78", true)
                 .putBoolean("rafaelAnelJaTeve", true)
                 .apply()
         }
@@ -1032,7 +1044,7 @@ open class Reviewer :
         }
         editor
             .putBoolean("rafaelAnelV62", true)
-            .putBoolean("rafaelAnelV75", true)
+            .putBoolean("rafaelAnelV78", true)
             .putBoolean("rafaelAnelJaTeve", true)
             .putBoolean("rafaelAnelModo2", false)
             .apply()
