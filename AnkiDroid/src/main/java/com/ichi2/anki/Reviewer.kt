@@ -650,6 +650,7 @@ open class Reviewer :
             "resposta_r1" to "Mostrar resposta / responder Errei (1)",
             "resposta_r2" to "Mostrar resposta / responder Dif\u00edcil (2)",
             "resposta_r4" to "Mostrar resposta / responder F\u00e1cil (4)",
+            "resposta_caixa" to "Mostrar resposta / abrir a pr\u00f3xima caixa",
             "resposta" to "Só mostrar resposta",
             "r1" to "Responder 1 (Errei)",
             "r2" to "Responder 2 (Difícil)",
@@ -866,6 +867,15 @@ open class Reviewer :
                 var c = '$comando';
                 if (c === 'prox') { mover(1); }
                 else if (c === 'ant') { mover(-1); }
+                else if (c === 'seguir') {
+                    if (a && l.indexOf(a) >= 0 && a.parentElement && a.parentElement.tagName === 'DETAILS' && !a.parentElement.open) {
+                        a.parentElement.open = true;
+                    } else {
+                        var antes = a;
+                        mover(1);
+                        if (a && a !== antes && a.parentElement && a.parentElement.tagName === 'DETAILS') { a.parentElement.open = true; }
+                    }
+                }
                 else if (a && l.indexOf(a) >= 0 && a.parentElement && a.parentElement.tagName === 'DETAILS') { a.parentElement.open = !a.parentElement.open; }
                 else { mover(1); }
             })();
@@ -880,6 +890,7 @@ open class Reviewer :
             "resposta_r1" -> executeCommand(if (isDisplayingAnswer) ViewerCommand.ANSWER_AGAIN else ViewerCommand.SHOW_ANSWER, null)
             "resposta_r2" -> executeCommand(if (isDisplayingAnswer) ViewerCommand.ANSWER_HARD else ViewerCommand.SHOW_ANSWER, null)
             "resposta_r4" -> executeCommand(if (isDisplayingAnswer) ViewerCommand.ANSWER_EASY else ViewerCommand.SHOW_ANSWER, null)
+            "resposta_caixa" -> if (isDisplayingAnswer) rafaelAnelCaixa("seguir") else executeCommand(ViewerCommand.SHOW_ANSWER, null)
             "resposta" -> executeCommand(ViewerCommand.SHOW_ANSWER, null)
             "r1" -> executeCommand(ViewerCommand.ANSWER_AGAIN, null)
             "r2" -> executeCommand(ViewerCommand.ANSWER_HARD, null)
