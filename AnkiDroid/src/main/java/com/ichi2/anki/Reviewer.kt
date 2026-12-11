@@ -659,9 +659,9 @@ open class Reviewer :
             "r4" to "Responder 4 (Fácil)",
             "rolar_baixo" to "Rolar para baixo (devagar)",
             "rolar_cima" to "Rolar para cima (devagar)",
-            "caixa_prox" to "Ir para a próxima caixa recolhível",
-            "caixa_ant" to "Voltar para a caixa anterior",
-            "caixa_abrir" to "Abrir / fechar a caixa marcada",
+            "caixa_prox" to "Mostrar resposta / ir para a próxima caixa",
+            "caixa_ant" to "Mostrar resposta / voltar para a caixa anterior",
+            "caixa_abrir" to "Mostrar resposta / abrir e fechar a caixa marcada",
             "desfazer" to "Voltar (desfazer)",
             "sincronizar" to "Sincronizar",
             "nada" to "Nada (ignorar este botão)",
@@ -912,9 +912,10 @@ open class Reviewer :
             "r4" -> executeCommand(ViewerCommand.ANSWER_EASY, null)
             "rolar_baixo" -> webView?.evaluateJavascript("window.scrollBy({top:window.innerHeight*0.3,behavior:'smooth'})", null)
             "rolar_cima" -> webView?.evaluateJavascript("window.scrollBy({top:-window.innerHeight*0.3,behavior:'smooth'})", null)
-            "caixa_prox" -> rafaelAnelCaixa("prox")
-            "caixa_ant" -> rafaelAnelCaixa("ant")
-            "caixa_abrir" -> rafaelAnelCaixa("abrir")
+            // na pergunta, os botoes das caixas mostram a resposta; na resposta, mexem nas caixas
+            "caixa_prox" -> if (isDisplayingAnswer) rafaelAnelCaixa("prox") else executeCommand(ViewerCommand.SHOW_ANSWER, null)
+            "caixa_ant" -> if (isDisplayingAnswer) rafaelAnelCaixa("ant") else executeCommand(ViewerCommand.SHOW_ANSWER, null)
+            "caixa_abrir" -> if (isDisplayingAnswer) rafaelAnelCaixa("abrir") else executeCommand(ViewerCommand.SHOW_ANSWER, null)
             "desfazer" -> undo()
             "sincronizar" -> rafaelSincronizarNaRevisao(manual = true)
         }
