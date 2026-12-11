@@ -641,6 +641,7 @@ open class Reviewer :
     private var rafaelAnelY = 0f
     private var rafaelAnelDialogo: AlertDialog? = null
     private var rafaelAnelBrutos = 0
+    private var rafaelAnelMovimentos = 0
 
     private fun rafaelEhAnel(ev: android.view.InputEvent): Boolean = ev.device?.name?.contains("JX-11", ignoreCase = true) == true
 
@@ -671,6 +672,7 @@ open class Reviewer :
             MotionEvent.ACTION_DOWN -> {
                 rafaelAnelX = ev.rawX
                 rafaelAnelY = ev.rawY
+                rafaelAnelMovimentos = 0
             }
             MotionEvent.ACTION_UP -> {
                 val dx = ev.rawX - rafaelAnelX
@@ -684,8 +686,13 @@ open class Reviewer :
                         kotlin.math.abs(dy) >= kotlin.math.abs(dx) -> if (dy < 0) "deslize para cima" else "deslize para baixo"
                         else -> if (dx < 0) "deslize para a esquerda" else "deslize para a direita"
                     }
+                // na tela de teste, mostra tambem as medidas do toque (para separar botoes que mandam o mesmo deslize)
+                rafaelAnelTeste?.append(
+                    "   [x=${rafaelAnelX.toInt()} y=${rafaelAnelY.toInt()} dx=${dx.toInt()} dy=${dy.toInt()} dur=${ev.eventTime - ev.downTime}ms pontos=$rafaelAnelMovimentos]\n",
+                )
                 rafaelAnelSinal(sinal)
             }
+            MotionEvent.ACTION_MOVE -> rafaelAnelMovimentos++
         }
     }
 
