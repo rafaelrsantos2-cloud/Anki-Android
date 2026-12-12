@@ -2114,6 +2114,7 @@ open class Reviewer :
             }
             R.id.action_rafael_anel -> rafaelAnelReconfigurar()
             R.id.action_rafael_anel_teste -> rafaelAnelAbrirTeste()
+            R.id.action_rafael_tela_cheia -> rafaelAlternarTelaCheia()
             R.id.action_rafael_assunto -> rafaelAbrirAssunto()
             R.id.action_corrigir_card -> {
                 Timber.i("Reviewer:: Corrigir card button pressed")
@@ -3559,7 +3560,66 @@ open class Reviewer :
     override val currentCardId: CardId?
         get() = currentCard!!.id
 
+    // region AnkiDroid Rafael: tela cheia (v84)
+    // Some com a barra de cima do app e com as barras do Android (relogio e navegacao). As respostas continuam.
+    // Para sair: o botao pequeno no canto de cima, a direita.
+    private var rafaelBotaoSairTelaCheia: View? = null
+
+    private fun rafaelAlternarTelaCheia() {
+        val ligar = !sharedPrefs().getBoolean("rafaelTelaCheia", false)
+        sharedPrefs().edit().putBoolean("rafaelTelaCheia", ligar).apply()
+        rafaelAplicarTelaCheia()
+        if (ligar) showSnackbar("Tela cheia: para sair, toque no \u2715 do canto de cima", Snackbar.LENGTH_LONG)
+    }
+
+    private fun rafaelAplicarTelaCheia() {
+        val ligada = sharedPrefs().getBoolean("rafaelTelaCheia", false)
+        if (!ligada && !rafaelTelaCheia) return
+        val controle =
+            androidx.core.view.WindowCompat
+                .getInsetsController(window, window.decorView)
+        if (ligada) {
+            controle.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controle.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+        } else {
+            controle.show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+        }
+        rafaelTelaCheia = ligada
+        rafaelEsconderBarraDeCima(ligada)
+        if (ligada && rafaelBotaoSairTelaCheia == null) {
+            val d = resources.displayMetrics.density
+            val botao =
+                TextView(this).apply {
+                    text = "\u2715"
+                    textSize = 16f
+                    gravity = android.view.Gravity.CENTER
+                    setTextColor(android.graphics.Color.WHITE)
+                    alpha = 0.45f
+                    background =
+                        android.graphics.drawable.GradientDrawable().apply {
+                            shape = android.graphics.drawable.GradientDrawable.OVAL
+                            setColor(android.graphics.Color.BLACK)
+                        }
+                    elevation = 32 * d
+                    contentDescription = "Sair da tela cheia"
+                    setOnClickListener { rafaelAlternarTelaCheia() }
+                }
+            val lado = (36 * d).toInt()
+            addContentView(
+                botao,
+                android.widget.FrameLayout.LayoutParams(lado, lado, android.view.Gravity.TOP or android.view.Gravity.END).apply {
+                    topMargin = (6 * d).toInt()
+                    marginEnd = (6 * d).toInt()
+                },
+            )
+            rafaelBotaoSairTelaCheia = botao
+        }
+        rafaelBotaoSairTelaCheia?.visibility = if (ligada) View.VISIBLE else View.GONE
+    }
+    // endregion
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
+        if (hasFocus) rafaelAplicarTelaCheia()
         super.onWindowFocusChanged(hasFocus)
         // Restore full screen once we regain focus
         if (hasFocus) {

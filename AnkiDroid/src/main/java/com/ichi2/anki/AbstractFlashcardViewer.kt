@@ -558,7 +558,11 @@ abstract class AbstractFlashcardViewer :
         }
     }
 
-    internal fun rafaelEsconderBarraDeCima(esconder: Boolean) {
+    /** AnkiDroid Rafael: tela cheia ligada (a barra de cima nao volta ao rolar) */
+    protected var rafaelTelaCheia = false
+
+    internal fun rafaelEsconderBarraDeCima(pedido: Boolean) {
+        val esconder = pedido || rafaelTelaCheia
         if (rafaelBarraDeCimaEscondida == esconder) return
         rafaelBarraDeCimaEscondida = esconder
         rafaelTrocaDaBarraMs = SystemClock.uptimeMillis()
