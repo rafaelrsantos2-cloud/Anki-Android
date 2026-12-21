@@ -1202,7 +1202,10 @@ open class Reviewer :
         }
     }
 
-    private fun rafaelAnelCaixa(comando: String) {
+    private fun rafaelAnelCaixa(
+        comando: String,
+        retorno: ((String) -> Unit)? = null,
+    ) {
         webView?.evaluateJavascript(
             """
             (function () {
@@ -1248,6 +1251,21 @@ open class Reviewer :
                     if (p) { ir(p); } else { window.scrollBy({ top: dir * window.innerHeight * 0.4, behavior: 'smooth' }); }
                 }
                 var c = '$comando';
+                if (c === 'enter') {
+                    // Enter do teclado: sem caixa no card (ou digitando) devolve 0 e o app faz o Enter normal
+                    var ae = document.activeElement;
+                    if (!l.length || (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA'))) { return '0'; }
+                    var d = (a && l.indexOf(a) >= 0 && a.parentElement && a.parentElement.tagName === 'DETAILS') ? a.parentElement : null;
+                    if (!d) { mover(1); }
+                    else if (!d.open) { d.open = true; }
+                    else {
+                        // fecha a caixa e pula para a proxima (as caixas de dentro dela somem da lista)
+                        d.open = false;
+                        l = l.filter(function (s) { return s.getClientRects().length > 0; });
+                        mover(1);
+                    }
+                    return '1';
+                }
                 if (c === 'rolar_prox') { rolar(1); }
                 else if (c === 'rolar_ant') { rolar(-1); }
                 else if (c === 'prox') { mover(1); }
@@ -1265,7 +1283,7 @@ open class Reviewer :
                 else { mover(1); }
             })();
             """.trimIndent(),
-            null,
+            retorno?.let { devolve -> android.webkit.ValueCallback<String> { valor -> devolve(valor ?: "") } },
         )
     }
 
@@ -1357,7 +1375,36 @@ open class Reviewer :
         if (event.keyCode == KeyEvent.KEYCODE_BACK) return super.dispatchKeyEvent(event)
         if (rafaelBastaoConferindo || rafaelTrava != null) return true
         if (event.action == KeyEvent.ACTION_DOWN && rafaelPrecisaConferir()) return true
+        if (rafaelTeclaDasCaixas(event)) return true
         return super.dispatchKeyEvent(event)
+    }
+
+    /**
+     * v85: teclado ou controle comum (nao o anel). Seta para baixo/cima marca as caixas recolhiveis (e rola a tela);
+     * Enter abre a caixa marcada e, apertado de novo, fecha e pula para a proxima.
+     * Em card sem caixa, o Enter continua mostrando a resposta / respondendo Bom.
+     */
+    private fun rafaelTeclaDasCaixas(event: KeyEvent): Boolean {
+        val codigo = event.keyCode
+        val seta = codigo == KeyEvent.KEYCODE_DPAD_DOWN || codigo == KeyEvent.KEYCODE_DPAD_UP
+        val enter =
+            codigo == KeyEvent.KEYCODE_ENTER || codigo == KeyEvent.KEYCODE_NUMPAD_ENTER || codigo == KeyEvent.KEYCODE_DPAD_CENTER
+        if (!seta && !enter) return false
+        if (rafaelAnelDialogo != null || rafaelAnelTeste != null) return false
+        if (currentFocus is android.widget.EditText) return false
+        if (event.isCtrlPressed || event.isAltPressed || event.isMetaPressed) return false
+        if (event.action != KeyEvent.ACTION_DOWN) return true
+        if (seta) {
+            rafaelAnelCaixa(if (codigo == KeyEvent.KEYCODE_DPAD_DOWN) "rolar_prox" else "rolar_ant")
+            return true
+        }
+        if (event.repeatCount > 0) return true
+        rafaelAnelCaixa("enter") { resposta ->
+            if (!resposta.contains("1")) {
+                executeCommand(if (isDisplayingAnswer) ViewerCommand.ANSWER_GOOD else ViewerCommand.SHOW_ANSWER, null)
+            }
+        }
+        return true
     }
 
     private fun rafaelConferirBastao(forcar: Boolean = false) {
