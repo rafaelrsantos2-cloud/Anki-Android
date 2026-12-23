@@ -634,6 +634,50 @@ abstract class AbstractFlashcardViewer :
         area.translationY = fy * maxY
     }
 
+    // v86: dois toques na alca da barra de respostas trocam a barra de lugar, nesta ordem:
+    // em cima -> embaixo -> esquerda -> direita -> em cima (as flutuantes continuam trocando em pe/deitada)
+    private var rafaelAlcaUltimoToque = 0L
+
+    protected fun rafaelDoisToquesNaAlca(): Boolean {
+        val agora = SystemClock.uptimeMillis()
+        if (agora - rafaelAlcaUltimoToque >= 400) {
+            rafaelAlcaUltimoToque = agora
+            return false
+        }
+        rafaelAlcaUltimoToque = 0L
+        val ordem = listOf("top", "bottom", "left", "right")
+        val nova = ordem[(ordem.indexOf(answerButtonsPosition) + 1) % ordem.size]
+        sharedPrefs().edit().putString(getString(R.string.answer_buttons_position_preference), nova).apply()
+        recreate()
+        return true
+    }
+
+    /** barra de respostas em cima ou embaixo: alca fina na borda que encosta no card, so para os dois toques */
+    protected fun rafaelAlcaDaBarraDeitada(
+        area: LinearLayout,
+        emCima: Boolean,
+    ) {
+        if (answerButtonsPosition != "top" && answerButtonsPosition != "bottom") return
+        val d = resources.displayMetrics.density
+        val alca =
+            FrameLayout(this).apply {
+                contentDescription = "Al\u00e7a da barra de respostas: dois toques trocam de lugar"
+                addView(
+                    View(context).apply {
+                        background =
+                            android.graphics.drawable.GradientDrawable().apply {
+                                cornerRadius = 2 * d
+                                setColor(0x99888888.toInt())
+                            }
+                    },
+                    FrameLayout.LayoutParams((44 * d).toInt(), (4 * d).toInt(), android.view.Gravity.CENTER),
+                )
+                setOnClickListener { rafaelDoisToquesNaAlca() }
+            }
+        val medidas = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (18 * d).toInt())
+        if (emCima) area.addView(alca, medidas) else area.addView(alca, 0, medidas)
+    }
+
     /** alca da barra flutuante: arrastar move para qualquer lugar; dois toques trocam em pe/deitada */
     protected fun rafaelArrastarFlutuante(
         area: View,
@@ -1228,6 +1272,7 @@ abstract class AbstractFlashcardViewer :
                 answerAreaParams.addRule(RelativeLayout.BELOW, R.id.mic_tool_bar_layer)
                 answerArea.removeView(answerField)
                 answerArea.addView(answerField, 1)
+                rafaelAlcaDaBarraDeitada(answerArea, emCima = true)
             }
 
             "bottom",
@@ -1240,6 +1285,7 @@ abstract class AbstractFlashcardViewer :
                 touchLayerContainerParams.addRule(RelativeLayout.ABOVE, R.id.bottom_area_layout)
                 touchLayerContainerParams.addRule(RelativeLayout.BELOW, R.id.mic_tool_bar_layer)
                 answerAreaParams.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM)
+                rafaelAlcaDaBarraDeitada(answerArea, emCima = false)
             }
 
             "right", "left", "float_v" -> {
@@ -1442,6 +1488,10 @@ abstract class AbstractFlashcardViewer :
                         android.view.MotionEvent.ACTION_UP,
                         android.view.MotionEvent.ACTION_CANCEL,
                         -> {
+                            if (evento.actionMasked == android.view.MotionEvent.ACTION_UP && eixo == 0 && rafaelDoisToquesNaAlca()) {
+                                arrastando = false
+                                return@setOnTouchListener true
+                            }
                             if (eixo == 2) {
                                 prefsBarra.edit().putFloat("rafaelBarraLateralLargura", answerArea.layoutParams.width / densidade).apply()
                             }
