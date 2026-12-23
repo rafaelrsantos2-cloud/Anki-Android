@@ -652,6 +652,49 @@ abstract class AbstractFlashcardViewer :
         return true
     }
 
+    /**
+     * v87: setinha logo abaixo dos botoes de resposta. Os botoes extras (voltar, sincronizar, corrigir, assunto,
+     * apagar e lousa) ficam escondidos; um toque na setinha mostra, outro esconde. A escolha fica guardada.
+     */
+    protected fun rafaelSetaDosBotoes(
+        area: LinearLayout,
+        botoes: List<View>,
+        posicao: Int,
+        alturaDp: Int,
+    ) {
+        val d = resources.displayMetrics.density
+        val seta =
+            android.widget.TextView(this).apply {
+                gravity = android.view.Gravity.CENTER
+                setTextColor(android.graphics.Color.WHITE)
+                setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15f)
+                setBackgroundColor(
+                    com.google.android.material.color.MaterialColors
+                        .getColor(this@AbstractFlashcardViewer, R.attr.showAnswerColor, 0),
+                )
+                contentDescription = "Mostrar ou esconder os bot\u00f5es"
+            }
+
+        fun aplicar() {
+            val recolhidos = sharedPrefs().getBoolean("rafaelBotoesRecolhidos", true)
+            botoes.forEach { it.visibility = if (recolhidos) View.GONE else View.VISIBLE }
+            seta.text = if (recolhidos) "\u25be" else "\u25b4"
+        }
+        seta.setOnClickListener {
+            val prefs = sharedPrefs()
+            prefs.edit().putBoolean("rafaelBotoesRecolhidos", !prefs.getBoolean("rafaelBotoesRecolhidos", true)).apply()
+            aplicar()
+        }
+        area.addView(
+            seta,
+            posicao,
+            LinearLayout
+                .LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (alturaDp * d).toInt())
+                .apply { topMargin = (3 * d).toInt() },
+        )
+        aplicar()
+    }
+
     /** barra de respostas em cima ou embaixo: alca fina na borda que encosta no card, so para os dois toques */
     protected fun rafaelAlcaDaBarraDeitada(
         area: LinearLayout,
@@ -1382,12 +1425,14 @@ abstract class AbstractFlashcardViewer :
                         setOnClickListener { aoTocar() }
                     }
                 var depois = answerArea.indexOfChild(botaoSincronizar) + 1
-                for (botao in listOf(
-                    botaoLateral(R.drawable.ic_rafael_corrigir, "Corrigir este card") { rafaelCorrigirPeloBotao() },
-                    botaoLateral(R.drawable.ic_label_outline, "Assunto do card") { rafaelAssuntoPeloBotao() },
-                    botaoLateral(R.drawable.ic_clear_white, "Apagar tudo da lousa") { clearWhiteboard() },
-                    botaoLateral(R.drawable.ic_enable_whiteboard, "Ligar ou desligar a lousa") { toggleWhiteboard() },
-                )) {
+                val botoesExtras =
+                    listOf(
+                        botaoLateral(R.drawable.ic_rafael_corrigir, "Corrigir este card") { rafaelCorrigirPeloBotao() },
+                        botaoLateral(R.drawable.ic_label_outline, "Assunto do card") { rafaelAssuntoPeloBotao() },
+                        botaoLateral(R.drawable.ic_clear_white, "Apagar tudo da lousa") { clearWhiteboard() },
+                        botaoLateral(R.drawable.ic_enable_whiteboard, "Ligar ou desligar a lousa") { toggleWhiteboard() },
+                    )
+                for (botao in botoesExtras) {
                     answerArea.addView(
                         botao,
                         depois++,
@@ -1396,6 +1441,8 @@ abstract class AbstractFlashcardViewer :
                             .apply { topMargin = (4 * densidade).toInt() },
                     )
                 }
+                // v87: esses botoes ficam recolhidos; a setinha logo abaixo das respostas mostra ou esconde
+                rafaelSetaDosBotoes(answerArea, listOf<View>(botaoVoltar, botaoSincronizar) + botoesExtras, answerArea.indexOfChild(botaoVoltar), 26)
                 // alca para arrastar o bloco para cima e para baixo; a posicao fica gravada
                 val alca =
                     android.widget.TextView(this).apply {
@@ -1646,6 +1693,7 @@ abstract class AbstractFlashcardViewer :
                         .LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                         .apply { topMargin = (3 * densidade).toInt() },
                 )
+                rafaelSetaDosBotoes(answerArea, listOf<View>(fileira), answerArea.indexOfChild(fileira), 22)
                 answerArea.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> answerArea.post { rafaelAplicarFlutuante(answerArea) } }
             }
 
