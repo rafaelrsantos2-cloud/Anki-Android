@@ -563,7 +563,11 @@ abstract class AbstractFlashcardViewer :
 
     internal fun rafaelEsconderBarraDeCima(pedido: Boolean) {
         val esconder = pedido || rafaelTelaCheia
-        if (rafaelBarraDeCimaEscondida == esconder) return
+        if (rafaelBarraDeCimaEscondida == esconder) {
+            // v88: na tela cheia a contagem de cards (novos, aprendendo, revisar) continua aparecendo
+            if (rafaelTelaCheia && rafaelContagemEstavaVisivel) topBarLayout?.visibility = View.VISIBLE
+            return
+        }
         rafaelBarraDeCimaEscondida = esconder
         rafaelTrocaDaBarraMs = SystemClock.uptimeMillis()
         rafaelRolagemAcumulada = 0
@@ -572,7 +576,8 @@ abstract class AbstractFlashcardViewer :
         val contagem = topBarLayout ?: return
         if (esconder) {
             rafaelContagemEstavaVisivel = contagem.visibility == View.VISIBLE
-            if (rafaelContagemEstavaVisivel) contagem.visibility = View.GONE
+            // v88: na tela cheia so some a barra do menu; a contagem fica
+            if (rafaelContagemEstavaVisivel && !rafaelTelaCheia) contagem.visibility = View.GONE
         } else if (rafaelContagemEstavaVisivel) {
             contagem.visibility = View.VISIBLE
         }
