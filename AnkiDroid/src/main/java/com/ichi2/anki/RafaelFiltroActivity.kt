@@ -13,6 +13,7 @@ import anki.decks.Deck
 import com.ichi2.anki.CollectionManager.withCol
 import com.ichi2.anki.settings.Prefs
 import com.ichi2.anki.ui.windows.reviewer.ReviewerFragment
+import com.ichi2.utils.NetworkUtils
 import kotlinx.coroutines.launch
 import timber.log.Timber
 
@@ -52,6 +53,14 @@ class RafaelFiltroActivity : AppCompatActivity() {
             return
         }
         Timber.i("filtro do site: nome=%s limite=%d ordem=%d busca=%s", nome, limite, ordem, busca)
+        // v89: nunca montar o filtro com a colecao velha. Aparelho que ficou dias sem sincronizar montava o filtro com
+        // dados antigos e, ao enviar, passava por cima das revisoes feitas no outro aparelho (28/12/2026).
+        val impedimento = sincronizarAntes()
+        if (impedimento != null) {
+            aviso(impedimento)
+            abrirListaDeBaralhos()
+            return
+        }
         val resultado =
             try {
                 withCol {
@@ -65,8 +74,10 @@ class RafaelFiltroActivity : AppCompatActivity() {
                             .newBuilder()
                             .setSearch(busca)
                             .setLimit(limite)
-                            .setOrder(Deck.Filtered.SearchTerm.Order.forNumber(ordem))
-                            .build()
+                            .setOrder(
+                                Deck.Filtered.SearchTerm.Order
+                                    .forNumber(ordem),
+                            ).build()
                     val atualizado =
                         base
                             .toBuilder()
@@ -111,6 +122,36 @@ class RafaelFiltroActivity : AppCompatActivity() {
             .addNextIntent(revisao)
             .startActivities()
         finish()
+    }
+
+    /** v89: busca as mudancas dos outros aparelhos antes de montar o filtro. Devolve o motivo para NAO montar, ou null. */
+    private suspend fun sincronizarAntes(): String? {
+        if (!isLoggedIn() || RafaelBastao.modoSemInternet) return null
+        if (!NetworkUtils.isOnline) {
+            return "Sem internet: n\u00e3o montei o filtro, para n\u00e3o usar dados velhos"
+        }
+        val auth = syncAuth() ?: return null
+        return try {
+            Toast.makeText(applicationContext, "Sincronizando antes de montar o filtro\u2026", Toast.LENGTH_SHORT).show()
+            val resposta = withCol { syncCollection(auth, syncMedia = false) }
+            if (resposta.required != anki.sync.SyncCollectionResponse.ChangesRequired.NO_CHANGES) {
+                "Sincroniza\u00e7\u00e3o completa necess\u00e1ria: sincronize na lista de baralhos e toque de novo no site"
+            } else {
+                if (resposta.hasNewEndpoint() && resposta.newEndpoint.isNotEmpty()) {
+                    Prefs.currentSyncUri = resposta.newEndpoint
+                }
+                withCol { _loadScheduler() }
+                setLastSyncTimeToNow()
+                RafaelBastao.aposSincronizar()
+                null
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Timber.w(e, "filtro do site: sincronizacao antes de montar falhou")
+            RafaelRelatorio.registrar("Sincronizacao antes do filtro do site falhou", e)
+            "N\u00e3o consegui sincronizar: n\u00e3o montei o filtro, para n\u00e3o usar dados velhos"
+        }
     }
 
     private fun abrirListaDeBaralhos() {
